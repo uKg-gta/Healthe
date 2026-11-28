@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GymLog — Personal Fitness, Nutrition & Health Analytics
+   GymLog — Personal Fitness & Health Record
    Pure Vanilla JavaScript (Zero External Dependencies, Local-Only Storage)
    ========================================================================== */
 
