@@ -850,7 +850,8 @@
     rows.push('<div class="calendar-summary-row"><span>Progress photos</span><strong>' + (photos.length ? photos.length + (photos.length === 1 ? ' photo' : ' photos') : 'None') + '</strong></div>');
 
     const score = scores.length ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null;
-    const scoreHtml = '<div class="calendar-score-panel"><div><span class="calendar-score-label">Daily progress</span><strong>' + (score === null ? '—' : score + '%') + '</strong></div><p>' + (score === null ? 'No scored metrics recorded for this date.' : scores.length + ' of ' + (healthMetrics.length + (plan.type !== 'rest' && total > 0 ? 1 : 0)) + ' applicable metrics recorded · average of recorded metrics') + '</p></div>';
+    const applicableCount = healthMetrics.length + (plan.type !== 'rest' && total > 0 ? 1 : 0);
+    const scoreHtml = '<div class="calendar-score-panel"><div><span class="calendar-score-label">Recorded-metric average</span><strong>' + (score === null ? '—' : score + '%') + '</strong></div><div class="calendar-score-coverage"><span class="calendar-score-label">Data coverage</span><strong>' + scores.length + ' / ' + applicableCount + '</strong><small>applicable metrics recorded</small></div><p>' + (score === null ? 'No scored metrics recorded for this date. The average excludes missing data.' : 'Average of recorded metrics only. Missing metrics are not counted as zero.') + '</p></div>';
     document.getElementById('calendar-day-summary').innerHTML = scoreHtml + '<div class="calendar-summary-list">' + rows.join('') + '</div>';
   }
 
@@ -1206,10 +1207,13 @@
 
   function openQuickHealthModal(type, dateISO = getTodayISO()) {
     const existing = getHealthLogForDate(dateISO);
+    const waterUnit = state.profile.waterUnit === 'L' ? 'L' : 'ml';
+    const toDisplayWater = (ml) => ml === null || ml === undefined ? '' : waterUnit === 'L' ? roundNum(Number(ml) / 1000, 2) : Math.round(Number(ml));
+    const toStoredWater = (value) => waterUnit === 'L' ? Number(value) * 1000 : Number(value);
     const meta = {
-      water: { title: 'Log Water Intake', label: 'Total Water (ml)', step: '50', placeholder: 'e.g. 2500', value: existing.water },
-      sleep: { title: 'Log Sleep Duration', label: 'Sleep Duration (hours)', step: '0.25', placeholder: 'e.g. 7.5', value: existing.sleep },
-      steps: { title: 'Log Daily Steps', label: 'Daily Steps', step: '1', placeholder: 'e.g. 8500', value: existing.steps }
+      water: { title: 'Log Water Intake', label: 'Total Water (' + waterUnit + ')', step: waterUnit === 'L' ? '0.05' : '50', max: waterUnit === 'L' ? '20' : '20000', placeholder: waterUnit === 'L' ? 'e.g. 2.5' : 'e.g. 2500', value: toDisplayWater(existing.water) },
+      sleep: { title: 'Log Sleep Duration', label: 'Sleep Duration (hours)', step: '0.25', max: '24', placeholder: 'e.g. 7.5', value: existing.sleep },
+      steps: { title: 'Log Daily Steps', label: 'Daily Steps', step: '1', max: '200000', placeholder: 'e.g. 8500', value: existing.steps }
     }[type];
 
     openModal({
@@ -1222,51 +1226,42 @@
           </div>
           <div class="form-group">
             <label for="mh-value">${meta.label}</label>
-            <input type="number" id="mh-value" min="0" ${type === 'sleep' ? 'max="24"' : ''} step="${meta.step}" value="${meta.value !== null && meta.value !== undefined ? meta.value : ''}" placeholder="${meta.placeholder}" required>
+            <input type="number" id="mh-value" min="0" max="${meta.max}" step="${meta.step}" value="${meta.value !== null && meta.value !== undefined ? meta.value : ''}" placeholder="${meta.placeholder}">
           </div>
-          <p class="card-note">Entering 0 records an explicit zero; leave blank or clear to remove the entry.</p>
+          <p class="card-note">Enter 0 to record zero. Leave blank to remove this metric for the selected date.</p>
         </form>
       `,
       footerButtons: [
         { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
-        {
-          label: 'Save',
-          className: 'btn-primary',
-          onClick: () => {
-            const d = document.getElementById('mh-date').value;
-            const rawVal = document.getElementById('mh-value').value;
-            const val = parseOptionalNumber(rawVal);
-            if (!d) {
-              showToast('Please select a date.', true);
-              return;
-            }
-            if (val !== null && val < 0) {
-              showToast('Value cannot be negative.', true);
-              return;
-            }
-            if (type === 'sleep' && val !== null && val > 24) {
-              showToast('Sleep duration cannot exceed 24 hours.', true);
-              return;
-            }
-            const log = ensureHealthLog(d);
-            log[type] = val;
-            if (log.water === null && log.sleep === null && log.steps === null) {
-              delete state.healthLogs[d];
-            }
-            saveState();
-            closeModal(true);
-            renderActiveSection();
-            showToast(`${meta.title.replace('Log ', '')} saved.`);
-          }
-        }
+        { label: 'Save', className: 'btn-primary', type: 'submit', form: 'modal-health-form' }
       ],
       onOpen: (body) => {
+        const form = body.querySelector('#modal-health-form');
         const dateInput = body.querySelector('#mh-date');
         const valueInput = body.querySelector('#mh-value');
         dateInput.addEventListener('change', () => {
           if (!dateInput.value) { valueInput.value = ''; return; }
           const saved = getHealthLogForDate(dateInput.value)[type];
-          valueInput.value = saved === null || saved === undefined ? '' : saved;
+          valueInput.value = type === 'water' ? toDisplayWater(saved) : (saved === null || saved === undefined ? '' : saved);
+        });
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const date = dateInput.value;
+          const rawValue = valueInput.value;
+          const inputValue = parseOptionalNumber(rawValue);
+          if (!date) { showToast('Please select a date.', true); return; }
+          if (rawValue !== '' && (inputValue === null || inputValue < 0 || inputValue > Number(meta.max))) {
+            showToast('Enter a valid value within the allowed range.', true);
+            return;
+          }
+          const storedValue = inputValue === null ? null : (type === 'water' ? toStoredWater(inputValue) : inputValue);
+          const log = ensureHealthLog(date);
+          log[type] = storedValue;
+          if (log.water === null && log.sleep === null && log.steps === null) delete state.healthLogs[date];
+          saveState();
+          closeModal(true);
+          renderActiveSection();
+          showToast(`${meta.title.replace('Log ', '')} saved.`);
         });
       }
     });
@@ -2172,7 +2167,7 @@
   function openCustomExerciseModal(existing=null) {
     let pendingPhoto=existing?(existing.demoPhoto||''):'';
     openModal({title:existing?'Edit custom exercise':'Add custom exercise',bodyHtml:'<form class="form-stack" onsubmit="return false"><div class="form-group"><label for="ce-name">Exercise name *</label><input type="text" id="ce-name" value="'+esc(existing?existing.name:'')+'" placeholder="e.g. Bulgarian Split Squat" required></div><div class="form-group"><label for="ce-muscle">Muscle group *</label><select id="ce-muscle" required><option value="">Choose muscle group</option>'+MUSCLE_GROUPS.map((g)=>'<option value="'+esc(g)+'" '+(existing&&existing.muscleGroup===g?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-eq">Equipment (optional)</label><select id="ce-eq"><option value="">Not specified</option>'+EQUIPMENT_TYPES.map((t)=>'<option value="'+esc(t)+'" '+(existing&&existing.equipment===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-instructions">Instructions (optional, one step per line)</label><textarea id="ce-instructions" rows="4">'+esc((existing&&existing.instructions||[]).join('\\n'))+'</textarea></div><div class="form-group"><label for="ce-photo">Demonstration photo (optional)</label><input type="file" id="ce-photo" accept="image/*"><div id="ce-photo-preview" class="custom-photo-preview">'+(pendingPhoto?'<img src="'+pendingPhoto+'" alt="Exercise photo preview">':'No photo selected')+'</div><button type="button" id="ce-photo-remove" class="btn btn-ghost btn-sm">Remove photo</button></div></form>',
-      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split('\\n').map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});saveState();closeModal(true);renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');body.querySelector('#ce-photo').addEventListener('change',(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;if(!file.type.startsWith('image/')){showToast('Choose an image file.',true);return;}const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,720/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);pendingPhoto=canvas.toDataURL('image/jpeg',0.72);preview.innerHTML='<img src="'+pendingPhoto+'" alt="Exercise photo preview">';};img.src=reader.result;};reader.readAsDataURL(file);});body.querySelector('#ce-photo-remove').setAttribute('data-modal-dirty','true');body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';preview.textContent='No photo selected';});}
+      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split(/\r?\n/).map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});saveState();closeModal(true);renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');body.querySelector('#ce-photo').addEventListener('change',(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;if(!file.type.startsWith('image/')){showToast('Choose an image file.',true);return;}const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,720/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);pendingPhoto=canvas.toDataURL('image/jpeg',0.72);preview.innerHTML='<img src="'+pendingPhoto+'" alt="Exercise photo preview">';};img.src=reader.result;};reader.readAsDataURL(file);});body.querySelector('#ce-photo-remove').setAttribute('data-modal-dirty','true');body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';preview.textContent='No photo selected';});}
     });
   }
 
@@ -3162,7 +3157,7 @@
         const action = btn.dataset.homeQuick;
         quickMenu.classList.add('hidden');
         quickToggle.setAttribute('aria-expanded', 'false');
-        if (action === 'workout') navigateTo('workouts', 'workouts-schedule');
+        if (action === 'workout') navigateTo('workouts', 'workouts-today');
         else if (action === 'water') openQuickHealthModal('water', getTodayISO());
         else if (action === 'sleep') openQuickHealthModal('sleep', getTodayISO());
         else if (action === 'steps') openQuickHealthModal('steps', getTodayISO());
