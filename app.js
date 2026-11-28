@@ -289,6 +289,8 @@
     homeDate: getTodayISO(),
     nutritionDate: getTodayISO(),
     workoutDate: getTodayISO(),
+    calendarDate: getTodayISO(),
+    calendarMonth: getTodayISO().slice(0, 7),
     homeMode: '',
     homeTrendDetailOpen: false,
     progressRange: '30',
@@ -490,6 +492,9 @@
         break;
       case 'workouts':
         renderWorkouts();
+        break;
+      case 'calendar':
+        renderCalendar();
         break;
       case 'nutrition':
         renderNutrition();
@@ -793,6 +798,93 @@
         setTimeout(hideChartTooltip, 2600);
       });
     });
+  }
+
+  // -------------------- CALENDAR --------------------
+
+  function calendarHasRecordedActivity(dateISO) {
+    const daily = state.workoutChecklists[dateISO];
+    const health = state.healthLogs[dateISO];
+    return Boolean(
+      (daily && (daily.touched === true || daily.status === 'missed' || daily.status === 'completed')) ||
+      (health && ['water', 'sleep', 'steps'].some((key) => health[key] !== null && health[key] !== undefined)) ||
+      (state.weights || []).some((entry) => entry.date === dateISO) ||
+      (state.photos || []).some((entry) => entry.date === dateISO)
+    );
+  }
+
+  function renderCalendar() {
+    const monthParts = (uiState.calendarMonth || getTodayISO().slice(0, 7)).split('-').map(Number);
+    const year = monthParts[0], month = monthParts[1] - 1;
+    const first = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const mondayOffset = (first.getDay() + 6) % 7;
+    const today = getTodayISO();
+    const selected = uiState.calendarDate || today;
+    document.getElementById('calendar-month-label').textContent = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const cells = [];
+    for (let i = 0; i < mondayOffset; i++) cells.push('<span class="calendar-day calendar-day-empty" aria-hidden="true"></span>');
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateISO = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      const active = calendarHasRecordedActivity(dateISO);
+      const classes = ['calendar-day'];
+      if (dateISO === selected) classes.push('is-selected');
+      if (dateISO === today) classes.push('is-today');
+      cells.push('<button type="button" class="' + classes.join(' ') + '" data-calendar-date="' + dateISO + '" aria-label="' + esc(formatDisplayDate(dateISO)) + (active ? ', recorded activity' : '') + '" aria-pressed="' + String(dateISO === selected) + '"><span>' + day + '</span>' + (active ? '<i class="calendar-activity-dot" aria-hidden="true"></i>' : '') + '</button>');
+    }
+    while (cells.length % 7) cells.push('<span class="calendar-day calendar-day-empty" aria-hidden="true"></span>');
+    document.getElementById('calendar-month-grid').innerHTML = cells.join('');
+    document.getElementById('calendar-month-grid').querySelectorAll('[data-calendar-date]').forEach((button) => {
+      button.addEventListener('click', () => {
+        uiState.calendarDate = button.dataset.calendarDate;
+        renderCalendar();
+      });
+    });
+    document.getElementById('calendar-summary-heading').textContent = 'Daily Summary';
+    document.getElementById('calendar-summary-date').textContent = formatDisplayDate(selected);
+    renderCalendarDaySummary(selected);
+  }
+
+  function renderCalendarDaySummary(dateISO) {
+    const plan = getWorkoutPlanForDate(dateISO);
+    const total = Array.isArray(plan.exercises) ? plan.exercises.length : 0;
+    const daily = state.workoutChecklists[dateISO] || { completed: [], touched: false };
+    const completed = new Set(Array.isArray(daily.completed) ? daily.completed : []);
+    const done = total ? plan.exercises.filter((exercise) => completed.has(exercise.scheduleId)).length : 0;
+    const health = getHealthLogForDate(dateISO);
+    const targets = getHomeTargets();
+    const scores = [];
+    const rows = [];
+
+    if (plan.type !== 'rest' && total > 0) {
+      const workoutRecorded = daily.touched === true || daily.status === 'missed' || daily.status === 'completed';
+      const workoutPct = workoutRecorded ? Math.round(done / total * 100) : null;
+      if (workoutPct !== null) scores.push(workoutPct);
+      rows.push('<div class="calendar-summary-row"><span>Workout</span><strong>' + (workoutRecorded ? done + ' / ' + total + ' exercises · ' + workoutPct + '%' : 'Not recorded') + '</strong></div>');
+    } else {
+      rows.push('<div class="calendar-summary-row"><span>Workout</span><strong>Rest day · not scored</strong></div>');
+    }
+
+    const healthMetrics = [
+      { key: 'water', label: 'Water', target: targets.water, unit: state.profile.waterUnit === 'L' ? 'L' : 'ml', format: (v) => formatWater(v, state.profile.waterUnit) },
+      { key: 'sleep', label: 'Sleep', target: targets.sleep, unit: 'hrs', format: (v) => roundNum(v, 1) + ' hrs' },
+      { key: 'steps', label: 'Steps', target: targets.steps, unit: 'steps', format: (v) => Number(v).toLocaleString() }
+    ];
+    healthMetrics.forEach((metric) => {
+      const value = health[metric.key];
+      const recorded = value !== null && value !== undefined && Number.isFinite(Number(value));
+      if (recorded) scores.push(Math.min(100, Math.max(0, Math.round(Number(value) / metric.target * 100))));
+      rows.push('<div class="calendar-summary-row"><span>' + metric.label + '</span><strong>' + (recorded ? metric.format(value) + ' <small>· ' + Math.round(Number(value) / metric.target * 100) + '% of target</small>' : 'Not recorded') + '</strong></div>');
+    });
+
+    const weights = (state.weights || []).filter((entry) => entry.date === dateISO);
+    rows.push('<div class="calendar-summary-row"><span>Body weight</span><strong>' + (weights.length ? weights.map((entry) => esc(entry.weight) + ' ' + esc(entry.unit || state.profile.weightUnit)).join(', ') : 'Not recorded') + '</strong></div>');
+    const photos = (state.photos || []).filter((entry) => entry.date === dateISO);
+    rows.push('<div class="calendar-summary-row"><span>Progress photos</span><strong>' + (photos.length ? photos.length + (photos.length === 1 ? ' photo' : ' photos') : 'None') + '</strong></div>');
+
+    const score = scores.length ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null;
+    const scoreHtml = '<div class="calendar-score-panel"><div><span class="calendar-score-label">Daily progress</span><strong>' + (score === null ? '—' : score + '%') + '</strong></div><p>' + (score === null ? 'No scored metrics recorded for this date.' : scores.length + ' of ' + (healthMetrics.length + (plan.type !== 'rest' && total > 0 ? 1 : 0)) + ' applicable metrics recorded · average of recorded metrics') + '</p></div>';
+    document.getElementById('calendar-day-summary').innerHTML = scoreHtml + '<div class="calendar-summary-list">' + rows.join('') + '</div>';
   }
 
   // -------------------- SECTION 1: HOME DASHBOARD --------------------
@@ -3468,6 +3560,25 @@
     // Primary Navigation
     document.querySelectorAll('.nav-btn, .bottom-nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => navigateTo(btn.dataset.section));
+    });
+
+    // Calendar month and day selection
+    document.getElementById('calendar-prev-month').addEventListener('click', () => {
+      const [y, m] = uiState.calendarMonth.split('-').map(Number);
+      const d = new Date(y, m - 2, 1);
+      uiState.calendarMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      renderCalendar();
+    });
+    document.getElementById('calendar-next-month').addEventListener('click', () => {
+      const [y, m] = uiState.calendarMonth.split('-').map(Number);
+      const d = new Date(y, m, 1);
+      uiState.calendarMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      renderCalendar();
+    });
+    document.getElementById('calendar-today').addEventListener('click', () => {
+      uiState.calendarDate = getTodayISO();
+      uiState.calendarMonth = getTodayISO().slice(0, 7);
+      renderCalendar();
     });
 
     // Sub-tabs
