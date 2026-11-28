@@ -1620,7 +1620,7 @@
     `;
   }
 
-  function renderWeekdayComparison() {
+  function renderLegacyWorkoutSessionComparison() {
     const wdSelect = document.getElementById('compare-weekday-select');
     const curSelect = document.getElementById('compare-current-session');
     const baseSelect = document.getElementById('compare-baseline-session');
@@ -2007,7 +2007,7 @@
         '</td></tr>').join('') + '</tbody></table></div>';
   }
 
-  function openScheduleEditorModal(weekdayId) {
+  function openLegacyScheduleEditorModal(weekdayId) {
     const key = String(weekdayId);
     const plan = state.schedule[key] || { title: '', exercises: [] };
     const workingList = plan.exercises.map((e) => ({ ...e }));
