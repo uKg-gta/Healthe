@@ -203,6 +203,32 @@
     };
   }
 
+  function createWorkoutPlanSnapshot(plan, source = 'captured') {
+    const exercises = Array.isArray(plan && plan.exercises) ? plan.exercises : [];
+    return {
+      type: plan && plan.type === 'rest' || !exercises.length ? 'rest' : 'custom',
+      title: String(plan && plan.title || ''),
+      isOverride: Boolean(plan && plan.isOverride),
+      source,
+      exercises: exercises.map((exercise, index) => ({
+        scheduleId: String(exercise.scheduleId || 'legacy_' + index),
+        exerciseId: exercise.exerciseId || '',
+        name: String(exercise.name || 'Exercise'),
+        equipment: String(exercise.equipment || ''),
+        defaultSets: Number(exercise.defaultSets) || 3,
+        defaultReps: Number(exercise.defaultReps) || 10
+      }))
+    };
+  }
+
+  function captureWorkoutPlanSnapshot(dateISO, plan) {
+    const current = state.workoutChecklists[dateISO] || { completed: [], touched: false };
+    if (current.planSnapshot) return current.planSnapshot;
+    const snapshot = createWorkoutPlanSnapshot(plan, 'captured');
+    state.workoutChecklists[dateISO] = { ...current, planSnapshot: snapshot };
+    return snapshot;
+  }
+
   function migrateAndNormalizeData(raw) {
     const base = createDefaultState();
     if (!raw || typeof raw !== 'object') return base;
@@ -251,6 +277,44 @@
         }
       });
     }
+
+    // Assign stable IDs before snapshotting so old checklist IDs continue to match.
+    Object.entries(merged.schedule).forEach(([weekday, plan]) => {
+      if (!Array.isArray(plan.exercises)) plan.exercises = [];
+      plan.exercises.forEach((exercise, index) => {
+        if (!exercise.scheduleId) exercise.scheduleId = 'legacy_plan_' + weekday + '_' + index;
+      });
+    });
+    Object.entries(merged.workoutOverrides).forEach(([date, plan]) => {
+      if (!Array.isArray(plan.exercises)) plan.exercises = [];
+      plan.exercises.forEach((exercise, index) => {
+        if (!exercise.scheduleId) exercise.scheduleId = 'legacy_override_' + date + '_' + index;
+      });
+    });
+
+    // Older records did not retain their planned workout. Freeze the plan as it
+    // exists during migration; the original historical version cannot be recovered.
+    Object.entries(merged.workoutChecklists).forEach(([date, daily]) => {
+      if (!daily || typeof daily !== 'object') return;
+      const recorded = daily.touched === true || ['missed', 'completed', 'in_progress'].includes(daily.status);
+      if (!recorded || daily.planSnapshot) return;
+      const override = merged.workoutOverrides[date];
+      const weekday = String(getWeekdayFromISO(date));
+      const weekly = merged.schedule[weekday] || { title: '', exercises: [] };
+      const plan = override
+        ? { ...override, isOverride: true }
+        : { ...weekly, type: weekly.exercises && weekly.exercises.length ? 'custom' : 'rest', isOverride: false };
+      merged.workoutChecklists[date] = {
+        ...daily,
+        planSnapshot: createWorkoutPlanSnapshot(plan, 'legacy-current-plan')
+      };
+    });
+
+    // Every weight row needs its own stable identity for precise editing/deletion.
+    merged.weights = merged.weights.map((entry, index) => ({
+      ...entry,
+      id: entry.id || ('legacy_weight_' + (entry.date || 'undated') + '_' + index)
+    }));
 
     if (merged.profile.weightUnit !== 'kg' && merged.profile.weightUnit !== 'lb') {
       merged.profile.weightUnit = 'kg';
@@ -810,6 +874,8 @@
   }
 
   function getWorkoutPlanForDate(dateISO) {
+    const daily = state.workoutChecklists && state.workoutChecklists[dateISO];
+    if (daily && daily.planSnapshot) return { ...daily.planSnapshot, isOverride: Boolean(daily.planSnapshot.isOverride) };
     const override = state.workoutOverrides && state.workoutOverrides[dateISO];
     if (override) return { ...override, isOverride: true };
     const weekday = String(getWeekdayFromISO(dateISO));
@@ -914,6 +980,7 @@
       '<button type="button" class="link-btn" id="home-open-schedule">Edit this date</button></div>';
     container.querySelectorAll("[data-home-exercise]").forEach((checkbox) => {
       checkbox.addEventListener("change", () => {
+        captureWorkoutPlanSnapshot(dateISO, plan);
         const current = state.workoutChecklists[dateISO] || { completed: [], touched: false };
         const completedIds = new Set(Array.isArray(current.completed) ? current.completed : []);
         if (checkbox.checked) completedIds.add(checkbox.dataset.homeExercise);
@@ -1047,7 +1114,7 @@
 
   // -------------------- Quick Log Modals --------------------
 
-  function openQuickWeightModal(existingEntry = null) {
+  function openQuickWeightModal(existingEntry = null, defaultDate = getTodayISO()) {
     const prefUnit = existingEntry ? existingEntry.unit : state.profile.weightUnit;
     const defaultHeight = existingEntry ? (existingEntry.heightCm || '') : (state.profile.heightCm || '');
     openModal({
@@ -1057,7 +1124,7 @@
           <div class="form-row-2">
             <div class="form-group">
               <label for="mw-date">Date</label>
-              <input type="date" id="mw-date" value="${esc(existingEntry ? existingEntry.date : uiState.homeDate)}" required>
+              <input type="date" id="mw-date" value="${esc(existingEntry ? existingEntry.date : defaultDate)}" required>
             </div>
             <div class="form-group">
               <label for="mw-unit">Unit</label>
@@ -1120,7 +1187,7 @@
     });
   }
 
-  function openQuickHealthModal(type, dateISO = uiState.homeDate) {
+  function openQuickHealthModal(type, dateISO = getTodayISO()) {
     const existing = getHealthLogForDate(dateISO);
     const meta = {
       water: { title: 'Log Water Intake', label: 'Total Water (ml)', step: '50', placeholder: 'e.g. 2500', value: existing.water },
@@ -1175,7 +1242,16 @@
             showToast(`${meta.title.replace('Log ', '')} saved.`);
           }
         }
-      ]
+      ],
+      onOpen: (body) => {
+        const dateInput = body.querySelector('#mh-date');
+        const valueInput = body.querySelector('#mh-value');
+        dateInput.addEventListener('change', () => {
+          if (!dateInput.value) { valueInput.value = ''; return; }
+          const saved = getHealthLogForDate(dateInput.value)[type];
+          valueInput.value = saved === null || saved === undefined ? '' : saved;
+        });
+      }
     });
   }
 
@@ -1433,6 +1509,7 @@
         (canMarkMissed ? '<button type="button" class="btn btn-ghost btn-sm" id="workout-mark-missed">' + (status === 'missed' ? 'Undo missed status' : 'Mark day missed') + '</button>' : '') + '</div>';
     }
     container.querySelectorAll('[data-workout-check]').forEach((input) => input.addEventListener('change', () => {
+      captureWorkoutPlanSnapshot(dateISO, plan);
       const current = state.workoutChecklists[dateISO] || { completed: [], touched: false };
       const ids = new Set(Array.isArray(current.completed) ? current.completed : []);
       if (input.checked) ids.add(input.dataset.workoutCheck); else ids.delete(input.dataset.workoutCheck);
@@ -1452,6 +1529,7 @@
     });
     const missed = document.getElementById('workout-mark-missed');
     if (missed) missed.addEventListener('click', () => {
+      captureWorkoutPlanSnapshot(dateISO, plan);
       const current = state.workoutChecklists[dateISO] || { completed: [], touched: false };
       state.workoutChecklists[dateISO] = { ...current, touched: true, status: current.status === 'missed' ? 'in_progress' : 'missed', updatedAt: new Date().toISOString() };
       saveState(); renderWorkoutDay(dateISO); renderWeekdayComparison();
@@ -2247,8 +2325,8 @@
     if (key==='weight') {
       const dateSet=new Set(dates);
       const latestByDate={};
-      state.weights.filter(w=>dateSet.has(w.date)).forEach(w=>{latestByDate[w.date]=roundNum(convertWeight(w.weight,w.unit,state.profile.weightUnit),1);});
-      return Object.keys(latestByDate).sort().map(date=>({date,value:latestByDate[date]}));
+      state.weights.filter(w=>dateSet.has(w.date)).forEach(w=>{latestByDate[w.date]={date:w.date,id:w.id,value:roundNum(convertWeight(w.weight,w.unit,state.profile.weightUnit),1)};});
+      return Object.keys(latestByDate).sort().map(date=>latestByDate[date]);
     }
     return dates.map(date=>({date,value:state.healthLogs[date]?state.healthLogs[date][key]:null})).filter(row=>row.value!==null&&row.value!==undefined&&Number.isFinite(Number(row.value))).map(row=>({...row,value:Number(row.value)}));
   }
@@ -2297,17 +2375,30 @@
     });
     const history=document.getElementById('health-detail-history');
     if(!records.length){history.innerHTML='<div class="empty-state">No history for this metric in this period.</div>';return;}
-    history.innerHTML='<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th class="table-num">Value</th><th></th></tr></thead><tbody>'+records.slice().reverse().map((r)=>'<tr><td>'+esc(formatDisplayDate(r.date))+'</td><td class="table-num">'+esc(config.format(r.value))+'</td><td class="table-num"><button type="button" class="btn btn-ghost btn-sm" data-health-edit="'+esc(r.date)+'">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-health-delete="'+esc(r.date)+'">Delete</button></td></tr>').join('')+'</tbody></table></div>';
+    history.innerHTML='<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th class="table-num">Value</th><th></th></tr></thead><tbody>'+records.slice().reverse().map((r)=>'<tr><td>'+esc(formatDisplayDate(r.date))+'</td><td class="table-num">'+esc(config.format(r.value))+'</td><td class="table-num"><button type="button" class="btn btn-ghost btn-sm" data-health-edit="'+esc(key==='weight'?r.id:r.date)+'">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-health-delete="'+esc(key==='weight'?r.id:r.date)+'">Delete</button></td></tr>').join('')+'</tbody></table></div>';
     history.querySelectorAll('[data-health-edit]').forEach((btn)=>btn.addEventListener('click',()=>{
-      const date=btn.dataset.healthEdit;
-      if(key==='weight'){const entry=state.weights.filter(w=>w.date===date).slice(-1)[0];if(entry)openQuickWeightModal(entry);}
-      else openQuickHealthModal(key,date);
+      const recordKey=btn.dataset.healthEdit;
+      if(key==='weight'){const entry=state.weights.find(w=>w.id===recordKey);if(entry)openQuickWeightModal(entry);}
+      else openQuickHealthModal(key,recordKey);
     }));
     history.querySelectorAll('[data-health-delete]').forEach((btn)=>btn.addEventListener('click',()=>{
-      const date=btn.dataset.healthDelete;
-      if(key==='weight')state.weights=state.weights.filter(w=>w.date!==date);
-      else {if(state.healthLogs[date]){state.healthLogs[date][key]=null;if(['water','sleep','steps'].every(k=>state.healthLogs[date][k]===null||state.healthLogs[date][k]===undefined))delete state.healthLogs[date];}}
-      saveState();renderProgress();showToast(config.label+' record deleted.');
+      const recordKey=btn.dataset.healthDelete;
+      const entry=key==='weight'?state.weights.find(w=>w.id===recordKey):null;
+      const date=key==='weight'?(entry&&entry.date):recordKey;
+      if(!date)return;
+      confirmAction({
+        title:'Delete '+config.label+' record',
+        message:'Delete this '+config.label.toLowerCase()+' entry from '+esc(formatDisplayDate(date))+'? This cannot be undone.',
+        confirmLabel:'Delete',danger:true,
+        onConfirm:()=>{
+          if(key==='weight')state.weights=state.weights.filter(w=>w.id!==recordKey);
+          else if(state.healthLogs[date]){
+            state.healthLogs[date][key]=null;
+            if(['water','sleep','steps'].every(k=>state.healthLogs[date][k]===null||state.healthLogs[date][k]===undefined))delete state.healthLogs[date];
+          }
+          saveState();renderProgress();showToast(config.label+' record deleted.');
+        }
+      });
     }));
   }
 
@@ -3032,9 +3123,9 @@
         quickMenu.classList.add('hidden');
         quickToggle.setAttribute('aria-expanded', 'false');
         if (action === 'workout') navigateTo('workouts', 'workouts-schedule');
-        else if (action === 'water') openQuickHealthModal('water', uiState.homeDate);
-        else if (action === 'sleep') openQuickHealthModal('sleep', uiState.homeDate);
-        else if (action === 'steps') openQuickHealthModal('steps', uiState.homeDate);
+        else if (action === 'water') openQuickHealthModal('water', getTodayISO());
+        else if (action === 'sleep') openQuickHealthModal('sleep', getTodayISO());
+        else if (action === 'steps') openQuickHealthModal('steps', getTodayISO());
         else if (action === 'weight') openQuickWeightModal();
       });
     });
