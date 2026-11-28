@@ -259,210 +259,55 @@
 
       <!-- ==================== PROGRESS SECTION ==================== -->
       <section id="section-progress" class="page-section" aria-labelledby="progress-heading">
-        <div class="section-header">
-          <div>
-            <h1 id="progress-heading" class="page-title">Progress &amp; Analytics</h1>
-            <p class="page-subtitle">Long-term trends, body weight, BMI, daily health logs &amp; photo journal</p>
-          </div>
+        <div class="section-header"><div><h1 id="progress-heading" class="page-title">Progress</h1><p class="page-subtitle">Your workout consistency, health trends and photo journal</p></div></div>
+        <div class="subtab-bar progress-tabs" role="tablist" aria-label="Progress sections">
+          <button type="button" class="subtab-btn active" data-subtab="progress-overview" role="tab" aria-selected="true">Overview</button>
+          <button type="button" class="subtab-btn" data-subtab="progress-workout" role="tab" aria-selected="false">Workout</button>
+          <button type="button" class="subtab-btn" data-subtab="progress-health" role="tab" aria-selected="false">Health</button>
+          <button type="button" class="subtab-btn" data-subtab="progress-photos" role="tab" aria-selected="false">Photos</button>
         </div>
-
-        <div class="subtab-bar" role="tablist" aria-label="Progress sub-sections">
-          <button type="button" class="subtab-btn active" data-subtab="progress-charts" role="tab">Charts</button>
-          <button type="button" class="subtab-btn" data-subtab="progress-weight" role="tab">Weight &amp; BMI</button>
-          <button type="button" class="subtab-btn" data-subtab="progress-health" role="tab">Health Logs</button>
-          <button type="button" class="subtab-btn" data-subtab="progress-photos" role="tab">Photo Journal</button>
+        <article class="card progress-range-card">
+          <div class="form-group"><label for="progress-range">Date range</label><select id="progress-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 3 months</option><option value="180">Last 6 months</option><option value="all">All time</option><option value="custom">Custom range</option></select></div>
+          <div id="progress-custom-range" class="progress-custom-range hidden"><div class="form-group"><label for="progress-start-date">From</label><input type="date" id="progress-start-date"></div><div class="form-group"><label for="progress-end-date">To</label><input type="date" id="progress-end-date"></div></div>
+          <p class="card-note">Missing entries remain gaps and are not counted as zero.</p>
+        </article>
+        <div id="subtab-progress-overview" class="subtab-panel active">
+          <div id="progress-overview-stats" class="summary-strip"></div>
+          <article class="card"><div class="card-header"><div><h2 class="card-title">Workout Consistency</h2><p class="card-note">Completion on scheduled workout days</p></div></div><div id="progress-overview-workout-chart" class="chart-container"></div></article>
+          <article class="card"><div class="card-header"><h2 class="card-title">Health Snapshot</h2></div><div id="progress-overview-health" class="progress-overview-health"></div></article>
         </div>
-
-        <!-- Subtab: Charts -->
-        <div id="subtab-progress-charts" class="subtab-panel active">
-          <article class="card">
-            <div class="filter-bar filter-bar-inline">
-              <div class="form-group">
-                <label for="progress-range">Date Range</label>
-                <select id="progress-range">
-                  <option value="7">Last 7 Days</option>
-                  <option value="30" selected>Last 30 Days</option>
-                  <option value="90">Last 90 Days</option>
-                  <option value="365">Last 1 Year</option>
-                  <option value="all">All Time</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="progress-granularity">View</label>
-                <select id="progress-granularity">
-                  <option value="daily" selected>Daily</option>
-                  <option value="weekly">Weekly Average</option>
-                  <option value="monthly">Monthly Average</option>
-                </select>
-              </div>
-            </div>
-            <p class="card-note">All charts distinguish missing entries (gaps) from logged zero values. Hover or tap points to inspect exact records.</p>
-          </article>
-
-          <div class="charts-grid">
-            <!-- 1. Body Weight -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">1. Body Weight Over Time</h2>
-                <span class="chart-stat" id="stat-weight"></span>
-              </div>
-              <div id="chart-weight" class="chart-container"></div>
-            </article>
-
-            <!-- 2. BMI -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">2. BMI Over Time</h2>
-                <span class="chart-stat" id="stat-bmi"></span>
-              </div>
-              <div id="chart-bmi" class="chart-container"></div>
-            </article>
-
-            <!-- 3. Calories -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">3. Calorie Intake Over Time</h2>
-                <span class="chart-stat" id="stat-calories"></span>
-              </div>
-              <div id="chart-calories" class="chart-container"></div>
-            </article>
-
-            <!-- 4. Protein -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">4. Protein Intake Over Time</h2>
-                <span class="chart-stat" id="stat-protein"></span>
-              </div>
-              <div id="chart-protein" class="chart-container"></div>
-            </article>
-
-            <!-- 5. Carbs & Fat -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">5. Carbohydrate &amp; Fat Intake</h2>
-                <span class="chart-stat" id="stat-carbs-fat"></span>
-              </div>
-              <div id="chart-carbs-fat" class="chart-container"></div>
-            </article>
-
-            <!-- 6. Workout Performance -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">6. Workout Performance Over Time</h2>
-                <span class="chart-stat" id="stat-workout-perf"></span>
-              </div>
-              <div id="chart-workout-perf" class="chart-container"></div>
-            </article>
-
-            <!-- 7. Exercise-Specific Strength Progression -->
-            <article class="card chart-card chart-card-wide">
-              <div class="card-header">
-                <h2 class="card-title">7. Exercise-Specific Strength Progression</h2>
-                <select id="chart-exercise-select" class="select-compact" aria-label="Select exercise for progression chart"></select>
-              </div>
-              <div id="chart-exercise-strength" class="chart-container"></div>
-            </article>
-
-            <!-- 8. Water -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">8. Water Consumption Over Time</h2>
-                <span class="chart-stat" id="stat-water"></span>
-              </div>
-              <div id="chart-water" class="chart-container"></div>
-            </article>
-
-            <!-- 9. Sleep -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">9. Sleep Duration Over Time</h2>
-                <span class="chart-stat" id="stat-sleep"></span>
-              </div>
-              <div id="chart-sleep" class="chart-container"></div>
-            </article>
-
-            <!-- 10. Steps -->
-            <article class="card chart-card">
-              <div class="card-header">
-                <h2 class="card-title">10. Daily Steps Over Time</h2>
-                <span class="chart-stat" id="stat-steps"></span>
-              </div>
-              <div id="chart-steps" class="chart-container"></div>
-            </article>
-          </div>
+        <div id="subtab-progress-workout" class="subtab-panel">
+          <div id="progress-workout-stats" class="summary-strip"></div>
+          <article class="card"><div class="card-header"><div><h2 class="card-title">Workout Completion</h2><p class="card-note">Checklist consistency only · no lifting volume or personal-record tracking</p></div></div><div id="progress-workout-chart" class="chart-container"></div></article>
+          <article class="card"><div class="card-header"><h2 class="card-title">Recorded Workout Days</h2></div><div id="progress-workout-history" class="card-body"></div></article>
         </div>
-
-        <!-- Subtab: Weight & BMI -->
-        <div id="subtab-progress-weight" class="subtab-panel">
-          <article class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Body Weight &amp; BMI Log</h2>
-                <p class="card-note">BMI = weight (kg) &divide; height (m)&sup2;. BMI is a basic tracking metric, not a complete measure of body composition.</p>
-              </div>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-add-weight-entry">+ Add Weight</button>
-            </div>
-            <div id="weight-history-summary" class="summary-strip"></div>
-            <div id="weight-history-table" class="card-body"></div>
-          </article>
-        </div>
-
-        <!-- Subtab: Daily Health Logs -->
         <div id="subtab-progress-health" class="subtab-panel">
-          <article class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Daily Health Records</h2>
-                <p class="card-note">Historical water, sleep, and step entries</p>
-              </div>
-              <div class="btn-group">
-                <button type="button" class="btn btn-secondary btn-sm" data-quick="water">+ Water</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-quick="sleep">+ Sleep</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-quick="steps">+ Steps</button>
-              </div>
-            </div>
-            <div id="health-history-table" class="card-body"></div>
-          </article>
+          <div id="progress-health-grid" class="progress-health-grid">
+            <article class="card progress-health-card"><div class="card-header"><div><h2 class="card-title">Sleep</h2><p class="card-note" id="health-sleep-stat"></p></div><button type="button" class="btn btn-ghost btn-sm" data-health-add="sleep">+ Log</button></div><div id="health-sleep-chart" class="chart-container chart-sm"></div><button type="button" class="link-btn" data-health-detail="sleep">View history</button></article>
+            <article class="card progress-health-card"><div class="card-header"><div><h2 class="card-title">Water</h2><p class="card-note" id="health-water-stat"></p></div><button type="button" class="btn btn-ghost btn-sm" data-health-add="water">+ Log</button></div><div id="health-water-chart" class="chart-container chart-sm"></div><button type="button" class="link-btn" data-health-detail="water">View history</button></article>
+            <article class="card progress-health-card"><div class="card-header"><div><h2 class="card-title">Steps</h2><p class="card-note" id="health-steps-stat"></p></div><button type="button" class="btn btn-ghost btn-sm" data-health-add="steps">+ Log</button></div><div id="health-steps-chart" class="chart-container chart-sm"></div><button type="button" class="link-btn" data-health-detail="steps">View history</button></article>
+            <article class="card progress-health-card"><div class="card-header"><div><h2 class="card-title">Body Weight</h2><p class="card-note" id="health-weight-stat"></p></div><button type="button" class="btn btn-ghost btn-sm" id="btn-add-weight-entry">+ Log</button></div><div id="health-weight-chart" class="chart-container chart-sm"></div><button type="button" class="link-btn" data-health-detail="weight">View history</button></article>
+          </div>
+          <section id="progress-health-detail" class="progress-health-detail hidden">
+            <div class="section-header"><div><h2 class="page-title" id="health-detail-heading">Health History</h2><p class="page-subtitle" id="health-detail-subtitle"></p></div><button type="button" class="btn btn-secondary btn-sm" id="health-detail-back">Back</button></div>
+            <article class="card"><div id="health-detail-chart" class="chart-container"></div></article>
+            <article class="card"><div class="card-header"><h3 class="card-title">History</h3></div><div id="health-detail-history" class="card-body"></div></article>
+          </section>
         </div>
-
-        <!-- Subtab: Photo Journal -->
         <div id="subtab-progress-photos" class="subtab-panel">
           <article class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Private Progress Photo Journal</h2>
-                <p class="card-note">Stored strictly on your device. Never uploaded to any server.</p>
-              </div>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-add-photo">+ Add Photo</button>
-            </div>
+            <div class="card-header"><div><h2 class="card-title">Photo Journal</h2><p class="card-note">A private visual record of your progress, stored on this device</p></div><button type="button" class="btn btn-primary btn-sm" id="btn-add-photo">+ Add Photo</button></div>
             <div id="photo-storage-banner" class="storage-banner"></div>
           </article>
-
-          <!-- Side-by-side comparison -->
           <article class="card">
-            <div class="card-header">
-              <h2 class="card-title">Side-by-Side Comparison</h2>
-            </div>
+            <div class="card-header"><h2 class="card-title">Compare Photos</h2></div>
             <div class="filter-bar">
-              <div class="form-group">
-                <label for="photo-compare-a">Photo A</label>
-                <select id="photo-compare-a"></select>
-              </div>
-              <div class="form-group">
-                <label for="photo-compare-b">Photo B</label>
-                <select id="photo-compare-b"></select>
-              </div>
+              <div class="form-group"><label for="photo-compare-a">Photo A</label><select id="photo-compare-a"></select></div>
+              <div class="form-group"><label for="photo-compare-b">Photo B</label><select id="photo-compare-b"></select></div>
             </div>
             <div id="photo-compare-view" class="photo-compare-grid"></div>
           </article>
-
-          <!-- Chronological Gallery -->
-          <article class="card">
-            <div class="card-header">
-              <h2 class="card-title">Chronological Gallery</h2>
-            </div>
-            <div id="photo-gallery-grid" class="photo-gallery-grid"></div>
-          </article>
+          <article class="card"><div class="card-header"><h2 class="card-title">Photo Gallery</h2></div><div id="photo-gallery-grid" class="photo-gallery-grid"></div></article>
         </div>
       </section>
 
