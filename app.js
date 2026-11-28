@@ -188,23 +188,13 @@
         theme: 'light'
       },
       targets: {
-        calories: null,
-        protein: null,
-        carbs: null,
-        fat: null,
-        fibre: null,
-        sugar: null,
-        sodium: null,
         water: 2500,
         sleep: 7,
         steps: 7000,
-        micronutrients: []
       },
       exercises: BUILTIN_EXERCISES.map((e) => ({ ...e })),
       schedule,
       workouts: [],
-      nutritionLogs: {}, // { 'YYYY-MM-DD': [ { id, name, quantity, unit, calories, protein, carbs, fat, fibre, sugar, sodium, micronutrients: [] } ] }
-      savedFoods: [],    // [ { id, name, baseQuantity, unit, calories, protein, carbs, fat, fibre, sugar, sodium, micronutrients: [] } ]
       weights: [],       // [ { id, date, weight, unit, heightCm } ]
       healthLogs: {},    // { 'YYYY-MM-DD': { water: number|null, sleep: number|null, steps: number|null } }
       workoutChecklists: {}, // { 'YYYY-MM-DD': { completed: string[], touched: boolean, status?: 'completed'|'missed' } }
@@ -224,11 +214,9 @@
         ...(raw.profile && typeof raw.profile === 'object' ? raw.profile : {})
       },
       targets: {
-        ...base.targets,
-        ...(raw.targets && typeof raw.targets === 'object' ? raw.targets : {}),
-        micronutrients: Array.isArray(raw.targets && raw.targets.micronutrients)
-          ? raw.targets.micronutrients
-          : []
+        water: Number(raw.targets && raw.targets.water) > 0 ? Number(raw.targets.water) : base.targets.water,
+        sleep: Number(raw.targets && raw.targets.sleep) > 0 ? Number(raw.targets.sleep) : base.targets.sleep,
+        steps: Number(raw.targets && raw.targets.steps) > 0 ? Number(raw.targets.steps) : base.targets.steps
       },
       exercises: (() => {
         const saved = Array.isArray(raw.exercises) ? raw.exercises : [];
@@ -239,10 +227,6 @@
       })(),
       schedule: { ...base.schedule },
       workouts: Array.isArray(raw.workouts) ? raw.workouts : [],
-      nutritionLogs: raw.nutritionLogs && typeof raw.nutritionLogs === 'object' && !Array.isArray(raw.nutritionLogs)
-        ? raw.nutritionLogs
-        : {},
-      savedFoods: Array.isArray(raw.savedFoods) ? raw.savedFoods : [],
       weights: Array.isArray(raw.weights) ? raw.weights : [],
       healthLogs: raw.healthLogs && typeof raw.healthLogs === 'object' && !Array.isArray(raw.healthLogs)
         ? raw.healthLogs
@@ -287,7 +271,6 @@
   const uiState = {
     activeSection: 'home',
     homeDate: getTodayISO(),
-    nutritionDate: getTodayISO(),
     workoutDate: getTodayISO(),
     calendarDate: getTodayISO(),
     calendarMonth: getTodayISO().slice(0, 7),
@@ -505,9 +488,6 @@
       case 'calendar':
         renderCalendar();
         break;
-      case 'nutrition':
-        renderNutrition();
-        break;
       case 'progress':
         renderProgress();
         break;
@@ -518,67 +498,6 @@
   }
 
   // -------------------- Data Aggregation Helpers --------------------
-
-  function getNutritionTotalsForDate(dateISO) {
-    const entries = state.nutritionLogs[dateISO];
-    if (!Array.isArray(entries) || entries.length === 0) {
-      return {
-        hasEntries: false,
-        count: 0,
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        fibre: 0,
-        sugar: 0,
-        sodium: 0,
-        micronutrients: {}
-      };
-    }
-
-    const totals = {
-      hasEntries: true,
-      count: entries.length,
-      calories: 0,
-      protein: 0,
-      carbs: 0,
-      fat: 0,
-      fibre: 0,
-      sugar: 0,
-      sodium: 0,
-      micronutrients: {}
-    };
-
-    entries.forEach((item) => {
-      totals.calories += Number(item.calories) || 0;
-      totals.protein += Number(item.protein) || 0;
-      totals.carbs += Number(item.carbs) || 0;
-      totals.fat += Number(item.fat) || 0;
-      totals.fibre += Number(item.fibre) || 0;
-      totals.sugar += Number(item.sugar) || 0;
-      totals.sodium += Number(item.sodium) || 0;
-      if (Array.isArray(item.micronutrients)) {
-        item.micronutrients.forEach((m) => {
-          if (!m || !m.name) return;
-          const key = m.name.trim().toLowerCase();
-          if (!totals.micronutrients[key]) {
-            totals.micronutrients[key] = { name: m.name.trim(), unit: m.unit || '', amount: 0 };
-          }
-          totals.micronutrients[key].amount += Number(m.amount) || 0;
-        });
-      }
-    });
-
-    totals.calories = roundNum(totals.calories, 0);
-    totals.protein = roundNum(totals.protein, 1);
-    totals.carbs = roundNum(totals.carbs, 1);
-    totals.fat = roundNum(totals.fat, 1);
-    totals.fibre = roundNum(totals.fibre, 1);
-    totals.sugar = roundNum(totals.sugar, 1);
-    totals.sodium = roundNum(totals.sodium, 0);
-
-    return totals;
-  }
 
   function getLatestWeightEntry() {
     if (!state.weights.length) return null;
@@ -2171,516 +2090,6 @@
     });
   }
 
-  // -------------------- SECTION 3: NUTRITION --------------------
-
-  function renderNutrition() {
-    const dateISO = uiState.nutritionDate;
-    document.getElementById('nutrition-date-picker').value = dateISO;
-    renderNutritionTargetsProgress(dateISO);
-    renderDailyFoodList(dateISO);
-    renderSavedFoodsList();
-  }
-
-  function renderNutritionTargetsProgress(dateISO) {
-    const totals = getNutritionTotalsForDate(dateISO);
-    const t = state.targets;
-    const container = document.getElementById('nutrition-targets-progress');
-
-    const rows = [
-      renderProgressRow('Calories', totals.calories, t.calories, 'kcal', ''),
-      renderProgressRow('Protein', totals.protein, t.protein, 'g', ''),
-      renderProgressRow('Carbohydrates', totals.carbs, t.carbs, 'g', 'series-2'),
-      renderProgressRow('Fats', totals.fat, t.fat, 'g', 'series-3'),
-      renderProgressRow('Fibre', totals.fibre, t.fibre, 'g', ''),
-      renderProgressRow('Sugar', totals.sugar, t.sugar, 'g', 'series-3'),
-      renderProgressRow('Sodium', totals.sodium, t.sodium, 'mg', 'series-2')
-    ];
-
-    // Tracked micronutrients (from targets or logged today)
-    const microKeys = new Set();
-    (t.micronutrients || []).forEach((m) => microKeys.add(m.name.trim().toLowerCase()));
-    Object.keys(totals.micronutrients).forEach((k) => microKeys.add(k));
-
-    microKeys.forEach((k) => {
-      const targetObj = (t.micronutrients || []).find((m) => m.name.trim().toLowerCase() === k);
-      const loggedObj = totals.micronutrients[k];
-      const name = (targetObj && targetObj.name) || (loggedObj && loggedObj.name) || k;
-      const unit = (targetObj && targetObj.unit) || (loggedObj && loggedObj.unit) || '';
-      const curAmt = loggedObj ? roundNum(loggedObj.amount, 1) : 0;
-      const tgtAmt = targetObj ? targetObj.target : null;
-      rows.push(renderProgressRow(name, curAmt, tgtAmt, unit, ''));
-    });
-
-    container.innerHTML = `<div class="form-stack">${rows.join('')}</div>`;
-  }
-
-  function renderDailyFoodList(dateISO) {
-    const entries = state.nutritionLogs[dateISO] || [];
-    const container = document.getElementById('nutrition-food-list');
-
-    if (entries.length === 0) {
-      container.innerHTML = '<div class="empty-state">No food entries logged for this day. Add a manual entry or pick from your saved food profiles.</div>';
-      return;
-    }
-
-    container.innerHTML = `<div class="item-list">${entries
-      .map((item) => {        const micros = Array.isArray(item.micronutrients) && item.micronutrients.length
-          ? `<div class="list-item-meta">Micronutrients: ${item.micronutrients.map((m) => `${esc(m.name)} ${m.amount}${esc(m.unit || '')}`).join(', ')}</div>`
-          : '';
-        return `
-          <div class="list-item">
-            <div class="list-item-top">
-              <div>
-                <div class="list-item-title">${esc(item.name)} <span class="metric-sub">(${item.quantity} ${esc(item.unit || '')})</span></div>
-                <div class="list-item-meta num">
-                  <strong>${roundNum(item.calories, 0)} kcal</strong> &middot;
-                  P ${roundNum(item.protein, 1)}g &middot;
-                  C ${roundNum(item.carbs, 1)}g &middot;
-                  F ${roundNum(item.fat, 1)}g
-                  ${item.fibre ? ` &middot; Fibre ${roundNum(item.fibre, 1)}g` : ''}
-                  ${item.sugar ? ` &middot; Sugar ${roundNum(item.sugar, 1)}g` : ''}
-                  ${item.sodium ? ` &middot; Na ${roundNum(item.sodium, 0)}mg` : ''}
-                </div>
-                ${micros}
-              </div>
-              <div class="list-item-actions">
-                <button type="button" class="btn btn-secondary btn-sm" data-food-edit="${esc(item.id)}">Edit</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-food-del="${esc(item.id)}">Delete</button>
-              </div>
-            </div>
-          </div>
-        `;
-      })
-      .join('')}</div>`;
-
-    container.querySelectorAll('[data-food-edit]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const found = entries.find((x) => x.id === b.dataset.foodEdit);
-        if (found) openFoodEntryModal({ mode: 'daily', dateISO, existing: found });
-      });
-    });
-    container.querySelectorAll('[data-food-del]').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.nutritionLogs[dateISO] = entries.filter((x) => x.id !== b.dataset.foodDel);
-        if (state.nutritionLogs[dateISO].length === 0) delete state.nutritionLogs[dateISO];
-        saveState();
-        renderNutrition();
-        showToast('Food entry removed.');
-      });
-    });
-  }
-
-  function openFoodEntryModal({ mode = 'daily', dateISO = uiState.nutritionDate, existing = null }) {
-    const isProfile = mode === 'profile';
-    const workingMicros = existing && Array.isArray(existing.micronutrients)
-      ? existing.micronutrients.map((m) => ({ ...m }))
-      : [];
-
-    function renderMicroInputs(container) {
-      container.innerHTML = workingMicros
-        .map(
-          (m, idx) => `
-          <div class="form-row-4" style="align-items:end;">
-            <div class="form-group" style="grid-column: span 2;">
-              <label>Micronutrient</label>
-              <input type="text" class="mf-name" data-idx="${idx}" value="${esc(m.name)}" placeholder="e.g. Vitamin D, Iron">
-            </div>
-            <div class="form-group">
-              <label>Amount</label>
-              <input type="number" class="mf-amt" data-idx="${idx}" step="0.1" min="0" value="${m.amount}">
-            </div>
-            <div class="form-group">
-              <label>Unit</label>
-              <div style="display:flex;gap:4px;">
-                <input type="text" class="mf-unit" data-idx="${idx}" value="${esc(m.unit)}" placeholder="mg/mcg">
-                <button type="button" class="btn-icon-sm mf-rm" data-idx="${idx}" aria-label="Remove">&times;</button>
-              </div>
-            </div>
-          </div>
-        `
-        )
-        .join('');
-
-      container.querySelectorAll('.mf-name').forEach((el) => {
-        el.addEventListener('input', () => { workingMicros[Number(el.dataset.idx)].name = el.value; });
-      });
-      container.querySelectorAll('.mf-amt').forEach((el) => {
-        el.addEventListener('input', () => { workingMicros[Number(el.dataset.idx)].amount = Number(el.value) || 0; });
-      });
-      container.querySelectorAll('.mf-unit').forEach((el) => {
-        el.addEventListener('input', () => { workingMicros[Number(el.dataset.idx)].unit = el.value; });
-      });
-      container.querySelectorAll('.mf-rm').forEach((el) => {
-        el.addEventListener('click', () => {
-          workingMicros.splice(Number(el.dataset.idx), 1);
-          renderMicroInputs(container);
-        });
-      });
-    }
-
-    openModal({
-      title: existing
-        ? (isProfile ? 'Edit Saved Food Profile' : 'Edit Food Entry')
-        : (isProfile ? 'New Saved Food Profile' : `Add Food Entry (${dateISO})`),
-      bodyHtml: `
-        <form class="form-stack">
-          <div class="form-group">
-            <label for="fe-name">Food Name</label>
-            <input type="text" id="fe-name" value="${esc(existing ? existing.name : '')}" placeholder="e.g. Oats, Chicken Breast, Whole Eggs" required>
-          </div>
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="fe-qty">${isProfile ? 'Reference Quantity' : 'Quantity Consumed'}</label>
-              <input type="number" id="fe-qty" step="0.1" min="0.01" value="${existing ? (isProfile ? existing.baseQuantity : existing.quantity) : 100}" required>
-            </div>
-            <div class="form-group">
-              <label for="fe-unit">Unit</label>
-              <input type="text" id="fe-unit" value="${esc(existing ? existing.unit : 'g')}" placeholder="g, ml, serving, scoop">
-            </div>
-          </div>
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="fe-cal">Calories (kcal)</label>
-              <input type="number" id="fe-cal" step="1" min="0" value="${existing ? existing.calories : ''}" placeholder="0" required>
-            </div>
-            <div class="form-group">
-              <label for="fe-pro">Protein (g)</label>
-              <input type="number" id="fe-pro" step="0.1" min="0" value="${existing ? existing.protein : ''}" placeholder="0">
-            </div>
-          </div>
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="fe-carb">Carbohydrates (g)</label>
-              <input type="number" id="fe-carb" step="0.1" min="0" value="${existing ? existing.carbs : ''}" placeholder="0">
-            </div>
-            <div class="form-group">
-              <label for="fe-fat">Fats (g)</label>
-              <input type="number" id="fe-fat" step="0.1" min="0" value="${existing ? existing.fat : ''}" placeholder="0">
-            </div>
-          </div>
-          <div class="form-row-3">
-            <div class="form-group">
-              <label for="fe-fibre">Fibre (g)</label>
-              <input type="number" id="fe-fibre" step="0.1" min="0" value="${existing ? existing.fibre : ''}" placeholder="0">
-            </div>
-            <div class="form-group">
-              <label for="fe-sugar">Sugar (g)</label>
-              <input type="number" id="fe-sugar" step="0.1" min="0" value="${existing ? existing.sugar : ''}" placeholder="0">
-            </div>
-            <div class="form-group">
-              <label for="fe-sodium">Sodium (mg)</label>
-              <input type="number" id="fe-sodium" step="1" min="0" value="${existing ? existing.sodium : ''}" placeholder="0">
-            </div>
-          </div>
-          <div class="form-group">
-            <div class="flex-between">
-              <label>Optional Micronutrients</label>
-              <button type="button" class="btn btn-secondary btn-sm" id="fe-add-micro">+ Add Micronutrient</button>
-            </div>
-            <div id="fe-micro-list" class="micro-rows-list"></div>
-          </div>
-          ${!isProfile && !existing
-            ? `<label class="checkbox-row"><input type="checkbox" id="fe-save-profile"> Also save as reusable food profile</label>`
-            : ''
-          }
-        </form>
-      `,
-      footerButtons: [
-        { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
-        {
-          label: existing ? 'Save Changes' : (isProfile ? 'Save Profile' : 'Add Entry'),
-          className: 'btn-primary',
-          onClick: () => {
-            const name = document.getElementById('fe-name').value.trim();
-            const qty = parseOptionalNumber(document.getElementById('fe-qty').value);
-            const unit = document.getElementById('fe-unit').value.trim() || 'serving';
-            const calories = parseOptionalNumber(document.getElementById('fe-cal').value) || 0;
-            const protein = parseOptionalNumber(document.getElementById('fe-pro').value) || 0;
-            const carbs = parseOptionalNumber(document.getElementById('fe-carb').value) || 0;
-            const fat = parseOptionalNumber(document.getElementById('fe-fat').value) || 0;
-            const fibre = parseOptionalNumber(document.getElementById('fe-fibre').value) || 0;
-            const sugar = parseOptionalNumber(document.getElementById('fe-sugar').value) || 0;
-            const sodium = parseOptionalNumber(document.getElementById('fe-sodium').value) || 0;
-            const cleanMicros = workingMicros
-              .filter((m) => m.name && m.name.trim())
-              .map((m) => ({ name: m.name.trim(), amount: Number(m.amount) || 0, unit: (m.unit || '').trim() }));
-
-            if (!name || qty === null || qty <= 0) {
-              showToast('Please enter a food name and valid positive quantity.', true);
-              return;
-            }
-
-            if (isProfile) {
-              if (existing) {
-                Object.assign(existing, {
-                  name,
-                  baseQuantity: qty,
-                  unit,
-                  calories,
-                  protein,
-                  carbs,
-                  fat,
-                  fibre,
-                  sugar,
-                  sodium,
-                  micronutrients: cleanMicros
-                });
-              } else {
-                state.savedFoods.push({
-                  id: generateId('sf'),
-                  name,
-                  baseQuantity: qty,
-                  unit,
-                  calories,
-                  protein,
-                  carbs,
-                  fat,
-                  fibre,
-                  sugar,
-                  sodium,
-                  micronutrients: cleanMicros
-                });
-              }
-              showToast(existing ? 'Saved food profile updated.' : 'Food profile saved.');
-            } else {
-              if (existing) {
-                Object.assign(existing, {
-                  name,
-                  quantity: qty,
-                  unit,
-                  calories,
-                  protein,
-                  carbs,
-                  fat,
-                  fibre,
-                  sugar,
-                  sodium,
-                  micronutrients: cleanMicros
-                });
-              } else {
-                if (!state.nutritionLogs[dateISO]) state.nutritionLogs[dateISO] = [];
-                state.nutritionLogs[dateISO].push({
-                  id: generateId('fd'),
-                  name,
-                  quantity: qty,
-                  unit,
-                  calories,
-                  protein,
-                  carbs,
-                  fat,
-                  fibre,
-                  sugar,
-                  sodium,
-                  micronutrients: cleanMicros
-                });
-                const saveProfileCb = document.getElementById('fe-save-profile');
-                if (saveProfileCb && saveProfileCb.checked) {
-                  state.savedFoods.push({
-                    id: generateId('sf'),
-                    name,
-                    baseQuantity: qty,
-                    unit,
-                    calories,
-                    protein,
-                    carbs,
-                    fat,
-                    fibre,
-                    sugar,
-                    sodium,
-                    micronutrients: cleanMicros.map((m) => ({ ...m }))
-                  });
-                }
-              }
-              showToast(existing ? 'Food entry updated.' : 'Food entry added.');
-            }
-
-            saveState();
-            closeModal();
-            renderActiveSection();
-          }
-        }
-      ],
-      onOpen: (bodyEl) => {
-        const microListEl = bodyEl.querySelector('#fe-micro-list');
-        renderMicroInputs(microListEl);
-        bodyEl.querySelector('#fe-add-micro').addEventListener('click', () => {
-          workingMicros.push({ name: '', amount: 0, unit: 'mg' });
-          renderMicroInputs(microListEl);
-        });
-      }
-    });
-  }
-
-  function renderSavedFoodsList() {
-    const query = (document.getElementById('saved-food-search').value || '').trim().toLowerCase();
-    const list = state.savedFoods.filter((f) => !query || f.name.toLowerCase().includes(query));
-    const container = document.getElementById('saved-foods-list');
-
-    if (list.length === 0) {
-      container.innerHTML = '<div class="empty-state">No saved food profiles yet. Create profiles for foods you eat often so you can add and scale them in one tap.</div>';
-      return;
-    }
-
-    container.innerHTML = `<div class="item-list">${list
-      .map(
-        (sf) => `
-        <div class="list-item">
-          <div class="list-item-top">
-            <div>
-              <div class="list-item-title">${esc(sf.name)} <span class="metric-sub">(per ${sf.baseQuantity} ${esc(sf.unit)})</span></div>
-              <div class="list-item-meta num">
-                ${roundNum(sf.calories, 0)} kcal &middot; P ${roundNum(sf.protein, 1)}g &middot; C ${roundNum(sf.carbs, 1)}g &middot; F ${roundNum(sf.fat, 1)}g
-              </div>
-            </div>
-            <div class="list-item-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-sf-add="${esc(sf.id)}">Add to Day</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-sf-edit="${esc(sf.id)}">Edit</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-sf-del="${esc(sf.id)}">Delete</button>
-            </div>
-          </div>
-        </div>
-      `
-      )
-      .join('')}</div>`;
-
-    container.querySelectorAll('[data-sf-add]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const sf = state.savedFoods.find((x) => x.id === b.dataset.sfAdd);
-        if (sf) openScaleSavedFoodModal(sf, uiState.nutritionDate);
-      });
-    });
-    container.querySelectorAll('[data-sf-edit]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const sf = state.savedFoods.find((x) => x.id === b.dataset.sfEdit);
-        if (sf) openFoodEntryModal({ mode: 'profile', existing: sf });
-      });
-    });
-    container.querySelectorAll('[data-sf-del]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const sf = state.savedFoods.find((x) => x.id === b.dataset.sfDel);
-        if (!sf) return;
-        confirmAction({
-          title: 'Delete Saved Food Profile',
-          message: `Remove "${esc(sf.name)}" from saved foods? Previously logged daily entries remain unchanged.`,
-          confirmLabel: 'Delete',
-          danger: true,
-          onConfirm: () => {
-            state.savedFoods = state.savedFoods.filter((x) => x.id !== sf.id);
-            saveState();
-            renderSavedFoodsList();
-            showToast('Saved food profile removed.');
-          }
-        });
-      });
-    });
-  }
-
-  function openPickSavedFoodModal(dateISO) {
-    if (state.savedFoods.length === 0) {
-      showToast('No saved food profiles yet. Create one in Saved Foods first.');
-      activateSubtab('nutrition', 'nutrition-saved');
-      return;
-    }
-    openModal({
-      title: `Add Saved Food to ${dateISO}`,
-      bodyHtml: `
-        <div class="form-stack">
-          <div class="form-group">
-            <label for="psf-select">Select Saved Food</label>
-            <select id="psf-select">
-              ${state.savedFoods.map((sf) => `<option value="${esc(sf.id)}">${esc(sf.name)} (${sf.baseQuantity} ${esc(sf.unit)} · ${roundNum(sf.calories, 0)} kcal)</option>`).join('')}
-            </select>
-          </div>
-        </div>
-      `,
-      footerButtons: [
-        { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
-        {
-          label: 'Next: Set Quantity',
-          className: 'btn-primary',
-          onClick: () => {
-            const id = document.getElementById('psf-select').value;
-            const sf = state.savedFoods.find((x) => x.id === id);
-            closeModal();
-            if (sf) openScaleSavedFoodModal(sf, dateISO);
-          }
-        }
-      ]
-    });
-  }
-
-  function openScaleSavedFoodModal(sf, dateISO) {
-    openModal({
-      title: `Add ${sf.name} (${dateISO})`,
-      bodyHtml: `
-        <div class="form-stack">
-          <div class="form-group">
-            <label for="ssf-qty">Quantity (${esc(sf.unit)}) — Base profile is ${sf.baseQuantity} ${esc(sf.unit)}</label>
-            <input type="number" id="ssf-qty" step="0.1" min="0.01" value="${sf.baseQuantity}">
-          </div>
-          <div id="ssf-preview" class="stat-box"></div>
-        </div>
-      `,
-      footerButtons: [
-        { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
-        {
-          label: 'Add to Daily Log',
-          className: 'btn-primary',
-          onClick: () => {
-            const qty = parseOptionalNumber(document.getElementById('ssf-qty').value);
-            if (qty === null || qty <= 0) {
-              showToast('Enter a valid positive quantity.', true);
-              return;
-            }
-            const factor = qty / (sf.baseQuantity || 1);
-            if (!state.nutritionLogs[dateISO]) state.nutritionLogs[dateISO] = [];
-            state.nutritionLogs[dateISO].push({
-              id: generateId('fd'),
-              name: sf.name,
-              quantity: qty,
-              unit: sf.unit,
-              calories: roundNum((sf.calories || 0) * factor, 1),
-              protein: roundNum((sf.protein || 0) * factor, 1),
-              carbs: roundNum((sf.carbs || 0) * factor, 1),
-              fat: roundNum((sf.fat || 0) * factor, 1),
-              fibre: roundNum((sf.fibre || 0) * factor, 1),
-              sugar: roundNum((sf.sugar || 0) * factor, 1),
-              sodium: roundNum((sf.sodium || 0) * factor, 1),
-              micronutrients: (sf.micronutrients || []).map((m) => ({
-                name: m.name,
-                unit: m.unit,
-                amount: roundNum((Number(m.amount) || 0) * factor, 2)
-              }))
-            });
-            saveState();
-            closeModal();
-            renderNutrition();
-            showToast(`Added ${sf.name} to ${dateISO}.`);
-          }
-        }
-      ],
-      onOpen: (bodyEl) => {
-        const qtyInput = bodyEl.querySelector('#ssf-qty');
-        const preview = bodyEl.querySelector('#ssf-preview');
-        function updatePreview() {
-          const qty = parseOptionalNumber(qtyInput.value) || 0;
-          const factor = qty / (sf.baseQuantity || 1);
-          preview.innerHTML = `
-            <div class="stat-label">Scaled Nutrition Preview</div>
-            <div class="num" style="font-size:0.86rem;margin-top:4px;">
-              <strong>${roundNum((sf.calories || 0) * factor, 0)} kcal</strong> &middot;
-              P ${roundNum((sf.protein || 0) * factor, 1)}g &middot;
-              C ${roundNum((sf.carbs || 0) * factor, 1)}g &middot;
-              F ${roundNum((sf.fat || 0) * factor, 1)}g
-            </div>
-          `;
-        }
-        updatePreview();
-        qtyInput.addEventListener('input', updatePreview);
-      }
-    });
-  }
-
   // -------------------- SECTION 4: PROGRESS & ANALYTICS --------------------
 
   function getDateWindow(rangeStr) {
@@ -2689,7 +2098,6 @@
       const allDates = [
         ...state.weights.map((w) => w.date),
         ...state.workouts.map((w) => w.date),
-        ...Object.keys(state.nutritionLogs),
         ...Object.keys(state.healthLogs),
         ...Object.keys(state.workoutChecklists),
         ...(state.photos || []).map((p) => p.date)
@@ -2926,170 +2334,6 @@
       else {if(state.healthLogs[date]){state.healthLogs[date][key]=null;if(['water','sleep','steps'].every(k=>state.healthLogs[date][k]===null||state.healthLogs[date][k]===undefined))delete state.healthLogs[date];}}
       saveState();renderProgress();showToast(config.label+' record deleted.');
     }));
-  }
-
-  function renderAllProgressCharts() {
-    const range = uiState.progressRange;
-    const gran = uiState.progressGranularity;
-    const dates = getDateWindow(range);
-    const prefUnit = state.profile.weightUnit;
-
-    // Map latest entry per date for weights
-    const weightByDate = {};
-    const bmiByDate = {};
-    state.weights.forEach((w) => {
-      const wPref = roundNum(convertWeight(w.weight, w.unit, prefUnit), 1);
-      const wKg = toKg(w.weight, w.unit);
-      const h = w.heightCm || state.profile.heightCm;
-      weightByDate[w.date] = wPref;
-      const bmi = calculateBMI(wKg, h);
-      if (bmi !== null) bmiByDate[w.date] = bmi;
-    });
-
-    // 1. Body weight over time
-    const wRaw = dates.map((d) => (weightByDate[d] !== undefined ? weightByDate[d] : null));
-    const wB = bucketSeries(dates, wRaw, gran);
-    document.getElementById('stat-weight').textContent = calcPeriodStat(wRaw, ` ${prefUnit}`);
-    renderSVGChart(document.getElementById('chart-weight'), {
-      labels: wB.labels,
-      series: [{ name: 'Body Weight', color: 'var(--accent)', values: wB.values, unit: prefUnit }],
-      type: 'line',
-      emptyMessage: 'No body weight entries in this period.'
-    });
-
-    // 2. BMI over time
-    const bmiRaw = dates.map((d) => (bmiByDate[d] !== undefined ? bmiByDate[d] : null));
-    const bmiB = bucketSeries(dates, bmiRaw, gran);
-    document.getElementById('stat-bmi').textContent = calcPeriodStat(bmiRaw, '');
-    renderSVGChart(document.getElementById('chart-bmi'), {
-      labels: bmiB.labels,
-      series: [{ name: 'BMI', color: 'var(--series-2)', values: bmiB.values, unit: 'kg/m²' }],
-      type: 'line',
-      emptyMessage: 'No BMI records yet. Log body weight and set your height in Profile.'
-    });
-
-    // 3. Calories over time
-    const calRaw = dates.map((d) => {
-      const tot = getNutritionTotalsForDate(d);
-      return tot.hasEntries ? tot.calories : null;
-    });
-    const calB = bucketSeries(dates, calRaw, gran);
-    document.getElementById('stat-calories').textContent = calcPeriodStat(calRaw, ' kcal');
-    renderSVGChart(document.getElementById('chart-calories'), {
-      labels: calB.labels,
-      series: [{ name: 'Calories', color: 'var(--accent)', values: calB.values, unit: 'kcal' }],
-      type: 'bar',
-      targetValue: state.targets.calories,
-      yMinZero: true,
-      emptyMessage: 'No calorie logs in this period.'
-    });
-
-    // 4. Protein over time
-    const proRaw = dates.map((d) => {
-      const tot = getNutritionTotalsForDate(d);
-      return tot.hasEntries ? tot.protein : null;
-    });
-    const proB = bucketSeries(dates, proRaw, gran);
-    document.getElementById('stat-protein').textContent = calcPeriodStat(proRaw, ' g');
-    renderSVGChart(document.getElementById('chart-protein'), {
-      labels: proB.labels,
-      series: [{ name: 'Protein', color: 'var(--accent)', values: proB.values, unit: 'g' }],
-      type: 'line',
-      targetValue: state.targets.protein,
-      yMinZero: true,
-      emptyMessage: 'No protein logs in this period.'
-    });
-
-    // 5. Carbs & Fat over time
-    const carbRaw = dates.map((d) => {
-      const tot = getNutritionTotalsForDate(d);
-      return tot.hasEntries ? tot.carbs : null;
-    });
-    const fatRaw = dates.map((d) => {
-      const tot = getNutritionTotalsForDate(d);
-      return tot.hasEntries ? tot.fat : null;
-    });
-    const carbB = bucketSeries(dates, carbRaw, gran);
-    const fatB = bucketSeries(dates, fatRaw, gran);
-    document.getElementById('stat-carbs-fat').textContent = `C ${calcPeriodStat(carbRaw, 'g').split('·')[0]}`;
-    renderSVGChart(document.getElementById('chart-carbs-fat'), {
-      labels: carbB.labels,
-      series: [
-        { name: 'Carbs', color: 'var(--series-2)', values: carbB.values, unit: 'g' },
-        { name: 'Fat', color: 'var(--series-3)', values: fatB.values, unit: 'g' }
-      ],
-      type: 'line',
-      yMinZero: true,
-      emptyMessage: 'No carbohydrate or fat logs in this period.'
-    });
-
-    // 6. Workout performance over time (total sets per day with logged sessions)
-    const wkSetsByDate = {};
-    state.workouts.forEach((w) => {
-      const sets = w.exercises.reduce((acc, ex) => acc + (Number(ex.sets) || 0), 0);
-      wkSetsByDate[w.date] = (wkSetsByDate[w.date] || 0) + sets;
-    });
-    const wkRaw = dates.map((d) => (wkSetsByDate[d] !== undefined ? wkSetsByDate[d] : null));
-    const wkB = bucketSeries(dates, wkRaw, gran);
-    document.getElementById('stat-workout-perf').textContent = calcPeriodStat(wkRaw, ' sets');
-    renderSVGChart(document.getElementById('chart-workout-perf'), {
-      labels: wkB.labels,
-      series: [{ name: 'Total Sets', color: 'var(--accent)', values: wkB.values, unit: 'sets' }],
-      type: 'bar',
-      yMinZero: true,
-      emptyMessage: 'No workouts logged in this period.'
-    });
-
-    // 7. Exercise-specific strength progression
-    renderExerciseStrengthChart(dates);
-
-    // 8. Water consumption over time
-    const watRaw = dates.map((d) => {
-      const l = state.healthLogs[d];
-      return l && l.water !== null && l.water !== undefined ? l.water : null;
-    });
-    const watB = bucketSeries(dates, watRaw, gran);
-    document.getElementById('stat-water').textContent = calcPeriodStat(watRaw, ' ml');
-    renderSVGChart(document.getElementById('chart-water'), {
-      labels: watB.labels,
-      series: [{ name: 'Water', color: 'var(--series-2)', values: watB.values, unit: 'ml' }],
-      type: 'bar',
-      targetValue: state.targets.water,
-      yMinZero: true,
-      emptyMessage: 'No water entries in this period.'
-    });
-
-    // 9. Sleep duration over time
-    const slpRaw = dates.map((d) => {
-      const l = state.healthLogs[d];
-      return l && l.sleep !== null && l.sleep !== undefined ? l.sleep : null;
-    });
-    const slpB = bucketSeries(dates, slpRaw, gran);
-    document.getElementById('stat-sleep').textContent = calcPeriodStat(slpRaw, ' hrs');
-    renderSVGChart(document.getElementById('chart-sleep'), {
-      labels: slpB.labels,
-      series: [{ name: 'Sleep', color: 'var(--series-4)', values: slpB.values, unit: 'hrs' }],
-      type: 'line',
-      targetValue: state.targets.sleep,
-      yMinZero: true,
-      emptyMessage: 'No sleep entries in this period.'
-    });
-
-    // 10. Daily steps over time
-    const stpRaw = dates.map((d) => {
-      const l = state.healthLogs[d];
-      return l && l.steps !== null && l.steps !== undefined ? l.steps : null;
-    });
-    const stpB = bucketSeries(dates, stpRaw, gran);
-    document.getElementById('stat-steps').textContent = calcPeriodStat(stpRaw, '');
-    renderSVGChart(document.getElementById('chart-steps'), {
-      labels: stpB.labels,
-      series: [{ name: 'Steps', color: 'var(--accent)', values: stpB.values, unit: 'steps' }],
-      type: 'bar',
-      targetValue: state.targets.steps,
-      yMinZero: true,
-      emptyMessage: 'No step entries in this period.'
-    });
   }
 
   function renderExerciseStrengthChart(dates) {
@@ -3621,13 +2865,11 @@
       const incoming = check.data;
       const curCounts = {
         workouts: state.workouts.length,
-        nutritionDays: Object.keys(state.nutritionLogs).length,
         weights: state.weights.length,
         photos: state.photos.length
       };
       const newCounts = {
         workouts: incoming.workouts.length,
-        nutritionDays: Object.keys(incoming.nutritionLogs).length,
         weights: incoming.weights.length,
         photos: incoming.photos.length
       };
@@ -3643,7 +2885,6 @@
               <thead><tr><th>Record Type</th><th class="table-num">Current</th><th class="table-num">Backup</th></tr></thead>
               <tbody>
                 <tr><td>Workouts</td><td class="table-num">${curCounts.workouts}</td><td class="table-num">${newCounts.workouts}</td></tr>
-                <tr><td>Nutrition Days</td><td class="table-num">${curCounts.nutritionDays}</td><td class="table-num">${newCounts.nutritionDays}</td></tr>
                 <tr><td>Weight Entries</td><td class="table-num">${curCounts.weights}</td><td class="table-num">${newCounts.weights}</td></tr>
                 <tr><td>Progress Photos</td><td class="table-num">${curCounts.photos}</td><td class="table-num">${newCounts.photos}</td></tr>
               </tbody>
@@ -3819,32 +3060,6 @@
     document.getElementById('library-search-clear').addEventListener('click', () => { document.getElementById('library-search').value=''; renderExerciseLibrary(); });
     document.querySelectorAll('[data-library-view]').forEach((b) => b.addEventListener('click', () => { uiState.libraryView=b.dataset.libraryView; renderExerciseLibrary(); }));
 
-    // Nutrition events
-    document.getElementById('nutrition-prev-day').addEventListener('click', () => {
-      uiState.nutritionDate = shiftISODate(uiState.nutritionDate, -1);
-      renderNutrition();
-    });
-    document.getElementById('nutrition-next-day').addEventListener('click', () => {
-      uiState.nutritionDate = shiftISODate(uiState.nutritionDate, 1);
-      renderNutrition();
-    });
-    document.getElementById('nutrition-date-picker').addEventListener('change', (e) => {
-      if (e.target.value) {
-        uiState.nutritionDate = e.target.value;
-        renderNutrition();
-      }
-    });
-    document.getElementById('btn-open-food-modal').addEventListener('click', () => {
-      openFoodEntryModal({ mode: 'daily', dateISO: uiState.nutritionDate });
-    });
-    document.getElementById('btn-add-from-saved').addEventListener('click', () => {
-      openPickSavedFoodModal(uiState.nutritionDate);
-    });
-    document.getElementById('btn-create-saved-food').addEventListener('click', () => {
-      openFoodEntryModal({ mode: 'profile' });
-    });
-    document.getElementById('saved-food-search').addEventListener('input', renderSavedFoodsList);
-
     // Progress events
     document.getElementById('progress-range').addEventListener('change', (e) => {
       uiState.progressRange=e.target.value;
@@ -3895,7 +3110,7 @@
     document.getElementById('btn-reset-data').addEventListener('click', () => {
       confirmAction({
         title: 'Reset All Local Data',
-        message: 'This will permanently erase all workouts, nutrition logs, weights, health logs, photos, and settings stored in this browser. Export a JSON backup first if you want to keep your history.',
+        message: 'This will permanently erase all workouts, weights, health logs, photos, and settings stored in this browser. Export a JSON backup first if you want to keep your history.',
         confirmLabel: 'Erase All Data',
         danger: true,
         onConfirm: () => {
