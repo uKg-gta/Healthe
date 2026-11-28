@@ -1416,3 +1416,33 @@ button.calendar-day{cursor:pointer}
 .calendar-summary-row small{color:var(--text-muted);font-weight:400}
 @media(max-width:380px){.calendar-day{min-height:38px}.calendar-month-header{grid-template-columns:32px minmax(0,1fr) 32px auto;gap:4px}.calendar-month-header .btn{padding:7px 8px}}
 @media(min-width:860px){.calendar-card{max-width:760px}.calendar-summary-card{max-width:760px}.calendar-day{min-height:54px}}
+
+
+/* Progress redesign */
+.progress-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;overflow:visible}
+.progress-tabs .subtab-btn{min-width:0;padding:9px 5px;text-align:center;font-size:.8rem}
+.progress-range-card{display:grid;grid-template-columns:minmax(160px,240px) 1fr;align-items:end;gap:12px;margin-bottom:14px}
+.progress-range-card .form-group{margin:0}
+.progress-range-card>.card-note{grid-column:1/-1;margin-top:-5px}
+.progress-custom-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.progress-custom-range .form-group{min-width:0}
+.progress-overview-health{display:flex;flex-direction:column}
+.progress-overview-row{display:flex;justify-content:space-between;gap:12px;padding:11px 2px;border-bottom:1px solid var(--border);font-size:.86rem}
+.progress-overview-row:last-child{border-bottom:0}
+.progress-overview-row span{color:var(--text-secondary)}
+.progress-overview-row strong{text-align:right}
+.progress-health-grid{display:grid;grid-template-columns:1fr;gap:12px}
+.progress-health-card{min-width:0}
+.progress-health-card .card-header{align-items:center}
+.progress-health-card .chart-container{height:180px}
+.progress-health-card .link-btn{margin-top:6px}
+.progress-health-detail{display:flex;flex-direction:column;gap:12px}
+.progress-health-detail .chart-container{height:250px}
+.progress-health-detail .section-header{align-items:center}
+.photo-month-group{display:flex;flex-direction:column;gap:9px;margin-bottom:18px}
+.photo-month-group>h3{font-size:.9rem;margin:0;color:var(--text-secondary)}
+.photo-month-group .photo-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.photo-compare-slot img{object-fit:contain;background:var(--surface-subtle)}
+@media(min-width:640px){.progress-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.progress-range-card{grid-template-columns:minmax(180px,240px) 1fr}.progress-custom-range{max-width:520px}}
+@media(max-width:480px){#section-progress .progress-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.progress-range-card{grid-template-columns:1fr}.progress-range-card>.card-note{grid-column:auto}.progress-custom-range{grid-template-columns:1fr 1fr}}
+@media(min-width:860px){.progress-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
