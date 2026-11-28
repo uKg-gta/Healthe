@@ -555,7 +555,8 @@
     if (!containerEl) return;
     const {
       labels = [],
-      series = [], // [{ name, color, values: (number|null)[], unit, meta?: string[] }]
+      dates = [],
+      series = [],
       type = 'line',
       targetValue = null,
       emptyMessage = 'No logged data in this date range.',
@@ -563,170 +564,136 @@
     } = config;
 
     const allValidValues = [];
-    series.forEach((s) => {
-      s.values.forEach((v) => {
-        if (v !== null && v !== undefined && Number.isFinite(Number(v))) {
-          allValidValues.push(Number(v));
-        }
-      });
-    });
-
-    if (allValidValues.length === 0) {
+    series.forEach((s) => s.values.forEach((v) => {
+      if (v !== null && v !== undefined && Number.isFinite(Number(v))) allValidValues.push(Number(v));
+    }));
+    if (!allValidValues.length) {
       containerEl.innerHTML = `<div class="empty-state">${esc(emptyMessage)}</div>`;
       return;
     }
-
-    if (targetValue !== null && Number.isFinite(Number(targetValue))) {
-      allValidValues.push(Number(targetValue));
-    }
+    if (targetValue !== null && Number.isFinite(Number(targetValue))) allValidValues.push(Number(targetValue));
 
     let minVal = Math.min(...allValidValues);
     let maxVal = Math.max(...allValidValues);
     if (yMinZero && minVal > 0) minVal = 0;
     if (minVal === maxVal) {
-      const delta = minVal === 0 ? 10 : Math.abs(minVal) * 0.15;
+      const delta = minVal === 0 ? 10 : Math.abs(minVal) * 0.12;
       minVal = yMinZero ? 0 : minVal - delta;
-      maxVal = maxVal + delta;
+      maxVal += delta;
     } else {
-      const padVal = (maxVal - minVal) * 0.12;
-      minVal = yMinZero ? Math.max(0, minVal - padVal) : minVal - padVal;
-      maxVal = maxVal + padVal;
+      const padding = (maxVal - minVal) * 0.1;
+      minVal = yMinZero ? Math.max(0, minVal - padding) : minVal - padding;
+      maxVal += padding;
     }
 
-    const width = 560;
-    const height = 210;
-    const padL = 48;
-    const padR = 16;
-    const padT = 16;
-    const padB = 30;
-    const plotW = width - padL - padR;
-    const plotH = height - padT - padB;
+    const width = 560, height = 216;
+    const padL = 48, padR = 16, padT = 16, padB = 32;
+    const plotW = width - padL - padR, plotH = height - padT - padB;
+    const count = Math.max(labels.length, ...series.map((s) => s.values.length), 0);
+    const timestamps = dates.map((date) => {
+      const time = Date.parse(String(date) + 'T00:00:00');
+      return Number.isFinite(time) ? time : null;
+    });
+    const validTimes = timestamps.filter((time) => time !== null);
+    const firstTime = validTimes.length ? Math.min(...validTimes) : null;
+    const lastTime = validTimes.length ? Math.max(...validTimes) : null;
+    const hasDateAxis = timestamps.length === count && firstTime !== null && lastTime !== null && lastTime > firstTime;
 
-    const count = labels.length;
     const xPos = (i) => {
       if (count <= 1) return padL + plotW / 2;
-      if (type === 'bar') {
-        const step = plotW / count;
-        return padL + step * i + step / 2;
+      if (type === 'bar' || !hasDateAxis) {
+        return padL + (i / Math.max(1, count - 1)) * plotW;
       }
-      return padL + (i / (count - 1)) * plotW;
+      const time = timestamps[i];
+      return time === null ? padL + (i / (count - 1)) * plotW
+        : padL + ((time - firstTime) / (lastTime - firstTime)) * plotW;
     };
-    const yPos = (val) => {
-      const ratio = (val - minVal) / (maxVal - minVal || 1);
-      return padT + plotH - ratio * plotH;
-    };
+    const yPos = (value) => padT + plotH - ((value - minVal) / (maxVal - minVal || 1)) * plotH;
 
-    const yTicks = 4;
     let gridSvg = '';
-    for (let t = 0; t <= yTicks; t++) {
-      const v = minVal + ((maxVal - minVal) * t) / yTicks;
-      const y = yPos(v);
-      const labelTxt = Math.abs(v) >= 1000 ? `${roundNum(v / 1000, 1)}k` : `${roundNum(v, 1)}`;
-      gridSvg += `
-        <line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--border)" stroke-width="1" />
-        <text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="var(--text-muted)">${labelTxt}</text>
-      `;
+    for (let t = 0; t <= 4; t++) {
+      const value = minVal + ((maxVal - minVal) * t) / 4;
+      const y = yPos(value);
+      const formatted = Math.abs(value) >= 10000
+        ? `${roundNum(value / 1000, 0)}k`
+        : `${roundNum(value, Math.abs(maxVal - minVal) < 5 ? 1 : 0)}`;
+      gridSvg += `<line x1="${padL}" y1="${y}" x2="${width-padR}" y2="${y}" stroke="var(--border)" stroke-width="1" />
+        <text x="${padL-9}" y="${y+3.5}" text-anchor="end" font-size="10" fill="var(--text-muted)">${formatted}</text>`;
     }
 
-    // Target line
     let targetSvg = '';
     if (targetValue !== null && Number.isFinite(Number(targetValue))) {
       const ty = yPos(Number(targetValue));
-      targetSvg = `
-        <line x1="${padL}" y1="${ty}" x2="${width - padR}" y2="${ty}" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.7" />
-        <text x="${width - padR}" y="${ty - 4}" text-anchor="end" font-size="9.5" fill="var(--accent)">Target: ${roundNum(targetValue, 1)}</text>
-      `;
+      targetSvg = `<line x1="${padL}" y1="${ty}" x2="${width-padR}" y2="${ty}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="3 5" opacity=".65" />
+        <text x="${width-padR}" y="${ty-5}" text-anchor="end" font-size="9" fill="var(--text-muted)">Target ${roundNum(targetValue,1)}</text>`;
     }
 
-    // X-axis labels (max ~6 labels)
     let xAxisSvg = '';
-    const maxLabels = 6;
-    const stepIdx = count <= maxLabels ? 1 : Math.ceil((count - 1) / (maxLabels - 1));
-    for (let i = 0; i < count; i += stepIdx) {
-      const x = xPos(i);
-      xAxisSvg += `<text x="${x}" y="${height - 8}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${esc(labels[i])}</text>`;
-    }
-    if (count > 1 && (count - 1) % stepIdx !== 0 && count - 1 - Math.floor((count - 1) / stepIdx) * stepIdx >= stepIdx / 2) {
-      xAxisSvg += `<text x="${xPos(count - 1)}" y="${height - 8}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${esc(labels[count - 1])}</text>`;
-    }
+    const maxTicks = 5;
+    const tickIndices = count <= maxTicks
+      ? Array.from({length:count},(_,i)=>i)
+      : Array.from(new Set([0,Math.round((count-1)/4),Math.round((count-1)/2),Math.round((count-1)*3/4),count-1]));
+    tickIndices.forEach((i) => {
+      if (!labels[i]) return;
+      xAxisSvg += `<text x="${xPos(i)}" y="${height-8}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${esc(labels[i])}</text>`;
+    });
 
-    // Series geometry
-    let seriesSvg = '';
-    let hitSvg = '';
-
+    let seriesSvg = '', hitSvg = '';
     if (type === 'bar' && series.length === 1) {
       const s = series[0];
-      const barSlot = plotW / Math.max(count, 1);
-      const barW = Math.max(4, Math.min(28, barSlot * 0.62));
-      const baseZeroY = yPos(Math.max(0, minVal));
-
-      s.values.forEach((v, i) => {
-        if (v === null || v === undefined || !Number.isFinite(Number(v))) return;
-        const val = Number(v);
-        const cx = xPos(i);
-        const y = yPos(val);
-        const barH = Math.max(2, baseZeroY - y);
-        seriesSvg += `<rect x="${cx - barW / 2}" y="${y}" width="${barW}" height="${barH}" rx="2.5" fill="${s.color}" opacity="0.88" />`;
-        const meta = s.meta && s.meta[i] ? `<br>${esc(s.meta[i])}` : '';
-        const tip = `<strong>${esc(labels[i])}</strong><br>${esc(s.name)}: ${roundNum(val, 1)} ${esc(s.unit || '')}${meta}`;
-        hitSvg += `<rect class="chart-hit" data-tip="${esc(tip)}" x="${cx - barSlot / 2}" y="${padT}" width="${barSlot}" height="${plotH}" fill="transparent" style="cursor:pointer" />`;
+      const slot = plotW / Math.max(count,1);
+      const barW = Math.max(3,Math.min(22,slot*.58));
+      const baseY = yPos(Math.max(0,minVal));
+      s.values.forEach((value,i) => {
+        if (value === null || value === undefined || !Number.isFinite(Number(value))) return;
+        const x=xPos(i), y=yPos(Number(value)), barH=Math.max(2,baseY-y);
+        seriesSvg += `<rect x="${x-barW/2}" y="${y}" width="${barW}" height="${barH}" rx="3" fill="${s.color}" opacity=".82" />`;
+        const meta=s.meta&&s.meta[i]?`<br>${esc(s.meta[i])}`:'';
+        const tip=`<strong>${esc(labels[i]||'')}</strong><br>${esc(s.name)}: ${roundNum(Number(value),1)} ${esc(s.unit||'')}${meta}`;
+        hitSvg += `<rect class="chart-hit" data-tip="${esc(tip)}" x="${x-slot/2}" y="${padT}" width="${slot}" height="${plotH}" fill="transparent" style="cursor:pointer" />`;
       });
     } else {
       series.forEach((s) => {
-        // Split into contiguous non-null segments so missing entries stay as honest gaps
-        let segment = [];
-        const flushSegment = () => {
-          if (segment.length >= 2) {
-            const d = segment.map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
-            seriesSvg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />`;
+        let segment=[];
+        const flush=()=>{
+          if(segment.length>=2){
+            let path=`M ${segment[0].x.toFixed(1)} ${segment[0].y.toFixed(1)}`;
+            for(let i=1;i<segment.length;i++){
+              const prev=segment[i-1],cur=segment[i];
+              const mid=(prev.x+cur.x)/2;
+              path += ` C ${mid.toFixed(1)} ${prev.y.toFixed(1)}, ${mid.toFixed(1)} ${cur.y.toFixed(1)}, ${cur.x.toFixed(1)} ${cur.y.toFixed(1)}`;
+            }
+            seriesSvg += `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />`;
           }
-          segment = [];
+          segment=[];
         };
-
-        s.values.forEach((v, i) => {
-          if (v === null || v === undefined || !Number.isFinite(Number(v))) {
-            flushSegment();
-            return;
-          }
-          const pt = { x: xPos(i), y: yPos(Number(v)), val: Number(v), idx: i };
-          segment.push(pt);
-          seriesSvg += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="3.6" fill="var(--surface)" stroke="${s.color}" stroke-width="2" />`;
-          const meta = s.meta && s.meta[i] ? `<br>${esc(s.meta[i])}` : '';
-          const tip = `<strong>${esc(labels[i])}</strong><br>${esc(s.name)}: ${roundNum(pt.val, 1)} ${esc(s.unit || '')}${meta}`;
-          hitSvg += `<circle class="chart-hit" data-tip="${esc(tip)}" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="11" fill="transparent" style="cursor:pointer" />`;
+        s.values.forEach((value,i)=>{
+          if(value===null||value===undefined||!Number.isFinite(Number(value))){flush();return;}
+          const point={x:xPos(i),y:yPos(Number(value)),value:Number(value)};
+          segment.push(point);
+          seriesSvg += `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="2.5" fill="${s.color}" stroke="var(--surface)" stroke-width="1.4" />`;
+          const meta=s.meta&&s.meta[i]?`<br>${esc(s.meta[i])}`:'';
+          const tip=`<strong>${esc(labels[i]||'')}</strong><br>${esc(s.name)}: ${roundNum(point.value,1)} ${esc(s.unit||'')}${meta}`;
+          hitSvg += `<circle class="chart-hit" data-tip="${esc(tip)}" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="10" fill="transparent" style="cursor:pointer" />`;
         });
-        flushSegment();
+        flush();
       });
     }
 
-    let legendHtml = '';
-    if (series.length > 1) {
-      legendHtml = `<div class="chart-legend">${series
-        .map((s) => `<span><span class="legend-dot" style="background:${s.color}"></span>${esc(s.name)}</span>`)
-        .join('')}</div>`;
-    }
-
-    containerEl.innerHTML = `
-      ${legendHtml}
-      <svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
-        ${gridSvg}
-        ${targetSvg}
-        ${seriesSvg}
-        ${xAxisSvg}
-        ${hitSvg}
-      </svg>
-    `;
-
-    containerEl.querySelectorAll('.chart-hit').forEach((el) => {
-      el.addEventListener('mouseenter', (e) => showChartTooltip(e, el.dataset.tip));
-      el.addEventListener('mousemove', (e) => showChartTooltip(e, el.dataset.tip));
-      el.addEventListener('mouseleave', hideChartTooltip);
-      el.addEventListener('click', (e) => {
-        showChartTooltip(e, el.dataset.tip);
-        setTimeout(hideChartTooltip, 2600);
-      });
+    const legendHtml = series.length>1
+      ? `<div class="chart-legend">${series.map((s)=>`<span><span class="legend-dot" style="background:${s.color}"></span>${esc(s.name)}</span>`).join('')}</div>`
+      : '';
+    containerEl.innerHTML = `${legendHtml}<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chart showing ${esc(series.map(s=>s.name).join(', '))}">
+      ${gridSvg}${targetSvg}${seriesSvg}${xAxisSvg}${hitSvg}
+    </svg>`;
+    containerEl.querySelectorAll('.chart-hit').forEach((el)=>{
+      el.addEventListener('mouseenter',(event)=>showChartTooltip(event,el.dataset.tip));
+      el.addEventListener('mousemove',(event)=>showChartTooltip(event,el.dataset.tip));
+      el.addEventListener('mouseleave',hideChartTooltip);
+      el.addEventListener('click',(event)=>{showChartTooltip(event,el.dataset.tip);setTimeout(hideChartTooltip,2600);});
     });
   }
+
 
   // -------------------- CALENDAR --------------------
 
@@ -1011,6 +978,7 @@
     const data = getHomeTrendSeries(7);
     renderSVGChart(document.getElementById("home-combined-chart"), {
       labels: data.labels,
+      dates: data.dates,
       series: [
         { name: "Workout completion", color: "var(--accent)", values: data.workoutValues, unit: "%" },
         { name: "Water", color: "var(--series-2)", values: data.waterValues, unit: "%" },
@@ -1025,7 +993,7 @@
 
   function renderHomeDetailedCharts() {
     const data = getHomeTrendSeries(30);
-    const common = { labels: data.labels, type: "line", targetValue: 100, yMinZero: true };
+    const common = { labels: data.labels, dates: data.dates, type: "line", targetValue: 100, yMinZero: true };
     renderSVGChart(document.getElementById("home-detail-workout-chart"), {
       ...common,
       series: [{ name: "Workout completion", color: "var(--accent)", values: data.workoutValues, unit: "%" }],
@@ -2228,6 +2196,7 @@
       '<div class="stat-box"><div class="stat-label">Weight change</div><div class="metric-value">' + (weightChange === null ? '—' : (weightChange > 0 ? '+' : '') + weightChange + '<span class="metric-unit">' + esc(state.profile.weightUnit) + '</span>') + '</div></div>';
     renderSVGChart(document.getElementById('progress-overview-workout-chart'), {
       labels: rows.map((r) => formatShortDate(r.date)),
+      dates: rows.map((r) => r.date),
       series: [{ name: 'Workout completion', color: 'var(--accent)', values: rows.map((r) => r.percent), unit: '%' }],
       type: 'line', yMinZero: true, emptyMessage: 'No recorded workout checklists in this period.'
     });
@@ -2256,6 +2225,7 @@
       '<div class="stat-box"><div class="stat-label">Marked missed</div><div class="metric-value">'+missed+'</div></div>';
     renderSVGChart(document.getElementById('progress-workout-chart'), {
       labels: rows.map((r)=>formatShortDate(r.date)),
+      dates: rows.map((r)=>r.date),
       series: [{name:'Completion',color:'var(--accent)',values:rows.map((r)=>r.percent),unit:'%'}],
       type:'line',yMinZero:true,emptyMessage:'No recorded workout checklists in this period.'
     });
@@ -2291,11 +2261,13 @@
       const avg=values.length?roundNum(values.reduce((a,b)=>a+b,0)/values.length,1):null;
       const stat=document.getElementById('health-'+key+'-stat');
       stat.textContent=avg===null?'No records':('Average: '+config.format(avg)+' · '+values.length+' logged');
-      const chartValues=records.map(r=>key==='water'&&state.profile.waterUnit==='L'?r.value/1000:r.value);
+      const recordMap=new Map(records.map((record)=>[record.date,record.value]));
+      const chartValues=dates.map((date)=>{const value=recordMap.has(date)?recordMap.get(date):null;return value===null?null:(key==='water'&&state.profile.waterUnit==='L'?value/1000:value);});
       const target=key==='water'?config.chartTarget:config.target;
       renderSVGChart(document.getElementById('health-'+key+'-chart'),{
-        labels:records.map(r=>formatShortDate(r.date)),
-        series:[{name:config.label,color:config.color,values:chartValues,unit:key==='water'?config.unit:config.unit}],
+        labels:dates.map(formatShortDate),
+        dates,
+        series:[{name:config.label,color:config.color,values:chartValues,unit:config.unit}],
         type:key==='steps'||key==='water'?'bar':'line',targetValue:target,yMinZero:key!=='weight',
         emptyMessage:'No '+config.label.toLowerCase()+' records in this period.'
       });
@@ -2311,10 +2283,13 @@
     detail.classList.remove('hidden');
     document.getElementById('health-detail-heading').textContent=config.label+' History';
     document.getElementById('health-detail-subtitle').textContent='Detailed trend and recorded entries for the selected date range';
-    const records=getProgressMetricRecords(key,getProgressDates());
-    const chartValues=records.map(r=>key==='water'&&state.profile.waterUnit==='L'?r.value/1000:r.value);
+    const detailDates=getProgressDates();
+    const records=getProgressMetricRecords(key,detailDates);
+    const recordMap=new Map(records.map((record)=>[record.date,record.value]));
+    const chartValues=detailDates.map((date)=>{const value=recordMap.has(date)?recordMap.get(date):null;return value===null?null:(key==='water'&&state.profile.waterUnit==='L'?value/1000:value);});
     renderSVGChart(document.getElementById('health-detail-chart'),{
-      labels:records.map(r=>formatShortDate(r.date)),
+      labels:detailDates.map(formatShortDate),
+      dates:detailDates,
       series:[{name:config.label,color:config.color,values:chartValues,unit:config.unit}],
       type:key==='steps'||key==='water'?'bar':'line',
       targetValue:key==='water'?config.chartTarget:config.target,yMinZero:key!=='weight',
@@ -2563,6 +2538,31 @@
     `;
   }
 
+  function openPhotoComparisonFullscreen(photoA, photoB) {
+    const existing=document.getElementById('photo-compare-fullscreen');
+    if(existing)existing.remove();
+    const overlay=document.createElement('div');
+    overlay.id='photo-compare-fullscreen';
+    overlay.className='photo-compare-fullscreen';
+    const renderImage=(photo,label)=>photo?`<figure class="photo-compare-full-item">
+      <figcaption><strong>${label}</strong><span>${esc(formatDisplayDate(photo.date))}</span>${photo.note?`<small>${esc(photo.note)}</small>`:''}</figcaption>
+      <img src="${photo.dataUrl}" alt="${label} progress photo from ${esc(photo.date)}">
+    </figure>`:'';
+    overlay.innerHTML=`<header class="photo-compare-full-header"><div><strong>Photo comparison</strong><span>Full-page view</span></div><button type="button" class="btn btn-secondary btn-sm" data-photo-compare-close>Close</button></header>
+      <main class="photo-compare-full-content">${renderImage(photoA,'Earlier / Photo A')}${renderImage(photoB,'Later / Photo B')}</main>`;
+    document.body.appendChild(overlay);
+    document.body.classList.add('photo-compare-open');
+    const close=()=>{
+      overlay.remove();
+      document.body.classList.remove('photo-compare-open');
+      document.removeEventListener('keydown',onKeyDown);
+    };
+    const onKeyDown=(event)=>{if(event.key==='Escape')close();};
+    overlay.querySelector('[data-photo-compare-close]').addEventListener('click',close);
+    overlay.addEventListener('click',(event)=>{if(event.target===overlay)close();});
+    document.addEventListener('keydown',onKeyDown);
+  }
+
   function renderPhotoJournalTab() {
     renderStorageBanner(document.getElementById('photo-storage-banner'));
 
@@ -2612,7 +2612,9 @@
         </div>
       `;
     };
-    compareView.innerHTML = `${renderSlot(photoA, 'Photo A')}${renderSlot(photoB, 'Photo B')}`;
+    compareView.innerHTML = `${renderSlot(photoA, 'Photo A')}${renderSlot(photoB, 'Photo B')}${photoA&&photoB?'<div class="photo-compare-actions"><button type="button" class="btn btn-secondary btn-sm" id="photo-compare-fullscreen-btn">Open full-page comparison</button></div>':''}`;
+    const fullViewButton=document.getElementById('photo-compare-fullscreen-btn');
+    if(fullViewButton)fullViewButton.addEventListener('click',()=>openPhotoComparisonFullscreen(photoA,photoB));
 
     const photoGroups = new Map();
     sorted.forEach((photo) => {
