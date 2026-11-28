@@ -452,6 +452,7 @@
 
   function navigateTo(sectionName, subtabId = null) {
     uiState.activeSection = sectionName;
+    if (sectionName === 'progress' && !subtabId) subtabId = 'progress-overview';
 
     document.querySelectorAll('.page-section').forEach((sec) => {
       sec.classList.toggle('active', sec.id === `section-${sectionName}`);
@@ -471,6 +472,11 @@
   function activateSubtab(sectionName, subtabId) {
     const section = document.getElementById(`section-${sectionName}`);
     if (!section) return;
+    if (sectionName === 'progress' && subtabId !== 'progress-health') {
+      uiState.healthDetail = '';
+      document.getElementById('progress-health-detail').classList.add('hidden');
+      document.getElementById('progress-health-grid').classList.remove('hidden');
+    }
     section.querySelectorAll('.subtab-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.subtab === subtabId);
     });
