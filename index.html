@@ -316,28 +316,27 @@
         <div class="section-header">
           <div>
             <h1 id="profile-heading" class="page-title">Profile &amp; Settings</h1>
-            <p class="page-subtitle">Personal preferences, custom targets &amp; local data backup</p>
+            <p class="page-subtitle">Your personal details, tracking preferences and daily targets</p>
           </div>
         </div>
 
         <div class="profile-grid">
-          <!-- Personal Info & Display Preferences -->
           <article class="card">
             <div class="card-header">
-              <h2 class="card-title">Personal Information &amp; Display</h2>
+              <h2 class="card-title">Personal Information &amp; Preferences</h2>
             </div>
             <form id="profile-info-form" class="form-stack">
               <div class="form-group">
                 <label for="profile-name">Name (optional)</label>
-                <input type="text" id="profile-name" placeholder="Leave blank if preferred">
+                <input type="text" id="profile-name" placeholder="Leave blank if preferred" autocomplete="name">
               </div>
               <div class="form-row-2">
                 <div class="form-group">
-                  <label for="profile-height">Height (cm, optional — used for BMI)</label>
+                  <label for="profile-height">Height (cm, optional)</label>
                   <input type="number" id="profile-height" min="50" max="260" step="0.1" placeholder="e.g. 175">
                 </div>
                 <div class="form-group">
-                  <label for="profile-weight-unit">Preferred Weight Unit</label>
+                  <label for="profile-weight-unit">Weight unit</label>
                   <select id="profile-weight-unit">
                     <option value="kg">Kilograms (kg)</option>
                     <option value="lb">Pounds (lb)</option>
@@ -346,93 +345,46 @@
               </div>
               <div class="form-row-2">
                 <div class="form-group">
-                  <label for="profile-theme">Theme</label>
-                  <select id="profile-theme">
-                    <option value="light">Light (Off-White &amp; Forest Green)</option>
-                    <option value="dark">Dark (Clinical Slate &amp; Sage)</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="profile-water-unit">Water Display Unit</label>
+                  <label for="profile-water-unit">Water unit</label>
                   <select id="profile-water-unit">
                     <option value="ml">Millilitres (ml)</option>
                     <option value="L">Litres (L)</option>
                   </select>
                 </div>
+                <div class="form-group">
+                  <label for="profile-theme">Appearance</label>
+                  <select id="profile-theme">
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                  </select>
+                </div>
               </div>
               <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Save Profile</button>
+                <button type="submit" class="btn btn-primary">Save Preferences</button>
               </div>
             </form>
           </article>
 
-          <!-- Daily Targets -->
           <article class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Custom Daily Targets</h2>
-                <p class="card-note">Leave any target blank if you do not wish to track a target for it</p>
+                <h2 class="card-title">Daily Tracking Targets</h2>
+                <p class="card-note">Starting defaults: 2,500 ml water, 7 hours sleep and 7,000 steps. Adjust them to your preference.</p>
               </div>
             </div>
             <form id="profile-targets-form" class="form-stack">
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="target-calories">Calories (kcal)</label>
-                  <input type="number" id="target-calories" min="0" step="1" placeholder="e.g. 2200">
-                </div>
-                <div class="form-group">
-                  <label for="target-protein">Protein (g)</label>
-                  <input type="number" id="target-protein" min="0" step="1" placeholder="e.g. 150">
-                </div>
-              </div>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="target-carbs">Carbohydrates (g)</label>
-                  <input type="number" id="target-carbs" min="0" step="1" placeholder="e.g. 240">
-                </div>
-                <div class="form-group">
-                  <label for="target-fat">Fats (g)</label>
-                  <input type="number" id="target-fat" min="0" step="1" placeholder="e.g. 70">
-                </div>
-              </div>
-              <div class="form-row-3">
-                <div class="form-group">
-                  <label for="target-fibre">Fibre (g)</label>
-                  <input type="number" id="target-fibre" min="0" step="0.5" placeholder="e.g. 30">
-                </div>
-                <div class="form-group">
-                  <label for="target-sugar">Sugar (g)</label>
-                  <input type="number" id="target-sugar" min="0" step="0.5" placeholder="e.g. 50">
-                </div>
-                <div class="form-group">
-                  <label for="target-sodium">Sodium (mg)</label>
-                  <input type="number" id="target-sodium" min="0" step="10" placeholder="e.g. 2300">
-                </div>
-              </div>
-              <div class="form-row-3">
-                <div class="form-group">
-                  <label for="target-water">Water (ml)</label>
-                  <input type="number" id="target-water" min="0" step="50" placeholder="e.g. 3000">
-                </div>
-                <div class="form-group">
-                  <label for="target-sleep">Sleep (hours)</label>
-                  <input type="number" id="target-sleep" min="0" max="24" step="0.5" placeholder="e.g. 8">
-                </div>
-                <div class="form-group">
-                  <label for="target-steps">Daily Steps</label>
-                  <input type="number" id="target-steps" min="0" step="100" placeholder="e.g. 8000">
-                </div>
-              </div>
-
-              <!-- Custom Micronutrient Targets -->
               <div class="form-group">
-                <div class="flex-between">
-                  <label>Micronutrient Targets (optional)</label>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-add-micro-target">+ Add Micronutrient</button>
-                </div>
-                <div id="micro-targets-rows" class="micro-rows-list"></div>
+                <label for="target-water">Daily water target (ml)</label>
+                <input type="number" id="target-water" min="1" step="50" placeholder="2500" required>
               </div>
-
+              <div class="form-group">
+                <label for="target-sleep">Daily sleep target (hours)</label>
+                <input type="number" id="target-sleep" min="0.5" max="24" step="0.5" placeholder="7" required>
+              </div>
+              <div class="form-group">
+                <label for="target-steps">Daily steps target</label>
+                <input type="number" id="target-steps" min="1" step="100" placeholder="7000" required>
+              </div>
               <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Save Targets</button>
               </div>
@@ -440,12 +392,11 @@
           </article>
         </div>
 
-        <!-- Data Ownership, Backup & Restore -->
         <article class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Data Ownership, Backup &amp; Storage</h2>
-              <p class="card-note">All data is stored locally in your browser. Export JSON backups regularly for long-term retention.</p>
+              <h2 class="card-title">Local Data &amp; Backup</h2>
+              <p class="card-note">GymLog currently stores data in this browser on this device. Cloud sync and account recovery are part of the later Supabase phase.</p>
             </div>
           </div>
           <div id="profile-storage-summary" class="storage-banner"></div>
