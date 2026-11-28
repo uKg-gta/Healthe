@@ -1446,3 +1446,36 @@ button.calendar-day{cursor:pointer}
 @media(min-width:640px){.progress-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.progress-range-card{grid-template-columns:minmax(180px,240px) 1fr}.progress-custom-range{max-width:520px}}
 @media(max-width:480px){#section-progress .progress-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.progress-range-card{grid-template-columns:1fr}.progress-range-card>.card-note{grid-column:auto}.progress-custom-range{grid-template-columns:1fr 1fr}}
 @media(min-width:860px){.progress-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Graph refinement: quieter dashboard charts with readable spacing */
+.chart-container { min-height: 190px; }
+.chart-svg { overflow: visible; }
+.chart-legend { gap: 12px; margin-bottom: 8px; }
+.chart-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.chart-legend .legend-dot { width: 7px; height: 7px; margin: 0; }
+.chart-hit { outline: none; }
+
+/* Full-page progress photo comparison */
+.photo-compare-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding-top: 2px; }
+.photo-compare-fullscreen {
+  position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text); overflow-y: auto;
+  padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+}
+.photo-compare-full-header {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 8px 0 12px; background: var(--bg); border-bottom: 1px solid var(--border);
+}
+.photo-compare-full-header > div { display: flex; flex-direction: column; gap: 2px; }
+.photo-compare-full-header span { color: var(--text-muted); font-size: .76rem; }
+.photo-compare-full-content { flex: 1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; align-items: start; padding-top: 14px; }
+.photo-compare-full-item { min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.photo-compare-full-item figcaption { display: flex; flex-direction: column; gap: 2px; font-size: .8rem; }
+.photo-compare-full-item figcaption span,.photo-compare-full-item figcaption small { color: var(--text-muted); font-size: .74rem; }
+.photo-compare-full-item img { display: block; width: 100%; height: min(76vh,900px); object-fit: contain; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+body.photo-compare-open { overflow: hidden; }
+@media(max-width:600px) {
+  .photo-compare-full-content { grid-template-columns: 1fr; gap: 18px; }
+  .photo-compare-full-item img { height: min(72vh,760px); }
+}
