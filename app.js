@@ -196,8 +196,8 @@
         sugar: null,
         sodium: null,
         water: 2500,
-        sleep: null,
-        steps: null,
+        sleep: 7,
+        steps: 7000,
         micronutrients: []
       },
       exercises: BUILTIN_EXERCISES.map((e) => ({ ...e })),
@@ -3532,63 +3532,11 @@
     document.getElementById('profile-water-unit').value = state.profile.waterUnit;
 
     const t = state.targets;
-    document.getElementById('target-calories').value = t.calories !== null ? t.calories : '';
-    document.getElementById('target-protein').value = t.protein !== null ? t.protein : '';
-    document.getElementById('target-carbs').value = t.carbs !== null ? t.carbs : '';
-    document.getElementById('target-fat').value = t.fat !== null ? t.fat : '';
-    document.getElementById('target-fibre').value = t.fibre !== null ? t.fibre : '';
-    document.getElementById('target-sugar').value = t.sugar !== null ? t.sugar : '';
-    document.getElementById('target-sodium').value = t.sodium !== null ? t.sodium : '';
-    document.getElementById('target-water').value = t.water !== null ? t.water : '';
-    document.getElementById('target-sleep').value = t.sleep !== null ? t.sleep : '';
-    document.getElementById('target-steps').value = t.steps !== null ? t.steps : '';
+    document.getElementById('target-water').value = Number(t.water) > 0 ? t.water : 2500;
+    document.getElementById('target-sleep').value = Number(t.sleep) > 0 ? t.sleep : 7;
+    document.getElementById('target-steps').value = Number(t.steps) > 0 ? t.steps : 7000;
 
-    workingMicroTargets = (t.micronutrients || []).map((m) => ({ ...m }));
-    renderMicroTargetRows();
     renderStorageBanner(document.getElementById('profile-storage-summary'));
-  }
-
-  function renderMicroTargetRows() {
-    const container = document.getElementById('micro-targets-rows');
-    container.innerHTML = workingMicroTargets
-      .map(
-        (m, idx) => `
-        <div class="form-row-4" style="align-items:end;">
-          <div class="form-group" style="grid-column: span 2;">
-            <label>Micronutrient</label>
-            <input type="text" class="mt-name" data-idx="${idx}" value="${esc(m.name)}" placeholder="e.g. Vitamin D, Iron">
-          </div>
-          <div class="form-group">
-            <label>Daily Target</label>
-            <input type="number" class="mt-val" data-idx="${idx}" step="0.1" min="0" value="${m.target !== null ? m.target : ''}">
-          </div>
-          <div class="form-group">
-            <label>Unit</label>
-            <div style="display:flex;gap:4px;">
-              <input type="text" class="mt-unit" data-idx="${idx}" value="${esc(m.unit)}" placeholder="mg/mcg">
-              <button type="button" class="btn-icon-sm mt-rm" data-idx="${idx}" aria-label="Remove">&times;</button>
-            </div>
-          </div>
-        </div>
-      `
-      )
-      .join('');
-
-    container.querySelectorAll('.mt-name').forEach((el) => {
-      el.addEventListener('input', () => { workingMicroTargets[Number(el.dataset.idx)].name = el.value; });
-    });
-    container.querySelectorAll('.mt-val').forEach((el) => {
-      el.addEventListener('input', () => { workingMicroTargets[Number(el.dataset.idx)].target = parseOptionalNumber(el.value); });
-    });
-    container.querySelectorAll('.mt-unit').forEach((el) => {
-      el.addEventListener('input', () => { workingMicroTargets[Number(el.dataset.idx)].unit = el.value; });
-    });
-    container.querySelectorAll('.mt-rm').forEach((el) => {
-      el.addEventListener('click', () => {
-        workingMicroTargets.splice(Number(el.dataset.idx), 1);
-        renderMicroTargetRows();
-      });
-    });
   }
 
   function setBackupFeedback(msg, isError = false) {
@@ -3932,27 +3880,13 @@
       showToast('Profile settings saved.');
     });
 
-    document.getElementById('btn-add-micro-target').addEventListener('click', () => {
-      workingMicroTargets.push({ name: '', target: null, unit: 'mg' });
-      renderMicroTargetRows();
-    });
-
     document.getElementById('profile-targets-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      state.targets.calories = parseOptionalNumber(document.getElementById('target-calories').value);
-      state.targets.protein = parseOptionalNumber(document.getElementById('target-protein').value);
-      state.targets.carbs = parseOptionalNumber(document.getElementById('target-carbs').value);
-      state.targets.fat = parseOptionalNumber(document.getElementById('target-fat').value);
-      state.targets.fibre = parseOptionalNumber(document.getElementById('target-fibre').value);
-      state.targets.sugar = parseOptionalNumber(document.getElementById('target-sugar').value);
-      state.targets.sodium = parseOptionalNumber(document.getElementById('target-sodium').value);
-      state.targets.water = parseOptionalNumber(document.getElementById('target-water').value);
-      state.targets.sleep = parseOptionalNumber(document.getElementById('target-sleep').value);
-      state.targets.steps = parseOptionalNumber(document.getElementById('target-steps').value);
-      state.targets.micronutrients = workingMicroTargets
-        .filter((m) => m.name && m.name.trim())
-        .map((m) => ({ name: m.name.trim(), target: m.target, unit: (m.unit || '').trim() }));
+      state.targets.water = Math.max(1, parseOptionalNumber(document.getElementById('target-water').value) || 2500);
+      state.targets.sleep = Math.min(24, Math.max(0.5, parseOptionalNumber(document.getElementById('target-sleep').value) || 7));
+      state.targets.steps = Math.max(1, parseOptionalNumber(document.getElementById('target-steps').value) || 7000);
       saveState();
+      renderProfile();
       showToast('Daily targets saved.');
     });
 
