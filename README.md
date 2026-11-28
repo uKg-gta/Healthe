@@ -23,7 +23,7 @@ GymLog currently stores personal data and progress photos in the browser on the 
   - Exercise-specific instructions, common mistakes and safety tips.
   - Search, muscle-group filters, favourites and custom exercises.
   - Add library exercises to the weekly schedule.
-  - Built-in exercise photos are not currently included; custom exercises may include a user-selected photo.
+  - Ten built-in exercise demonstrations now include photo pairs for the first chest and back exercises; custom exercises may also include a user-selected photo.
 - **Calendar**
   - Monthly calendar with workout, health, weight and photo activity indicators.
   - Daily summary and recorded-metric score with explicit data-coverage count.
@@ -47,7 +47,7 @@ GymLog currently stores personal data and progress photos in the browser on the 
 - **No nutrition tracking:** calorie, macro and food logging are not currently available.
 - **No workout load history or PR tracking:** the current workout experience tracks scheduled checklist completion, not lifting volume, personal records or session-by-session load.
 - **No reminders or notifications.**
-- **No built-in exercise photo set:** the library currently provides text guidance; exercise images have not yet been added.
+- **Partial built-in exercise photo set:** the first 10 chest and back catalogue exercises have built-in photo demonstrations; the remaining built-in exercises still rely on text guidance.
 
 ## File structure
 
