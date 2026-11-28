@@ -410,6 +410,8 @@
 
   // -------------------- UI Feedback (Toast & Modal) --------------------
 
+  let modalDirty = false;
+
   function showToast(message, isError = false) {
     const container = document.getElementById('toast-container');
     if (!container) return;
@@ -431,6 +433,10 @@
     titleEl.textContent = title;
     bodyEl.innerHTML = bodyHtml;
     footerEl.innerHTML = '';
+    modalDirty = false;
+    bodyEl.oninput = () => { modalDirty = true; };
+    bodyEl.onchange = () => { modalDirty = true; };
+    bodyEl.onclick = (event) => { if (event.target.closest('[data-modal-dirty]')) modalDirty = true; };
 
     footerButtons.forEach((btnCfg) => {
       const btn = document.createElement('button');
@@ -438,6 +444,7 @@
       btn.className = `btn ${btnCfg.className || 'btn-secondary'}`;
       btn.textContent = btnCfg.label;
       if (btnCfg.id) btn.id = btnCfg.id;
+      if (btnCfg.form) btn.setAttribute('form', btnCfg.form);
       btn.addEventListener('click', () => {
         if (btnCfg.onClick) btnCfg.onClick();
       });
@@ -448,9 +455,10 @@
     if (onOpen) onOpen(bodyEl);
   }
 
-  function closeModal() {
+  function closeModal(force = false) {
+    if (!force && modalDirty && !window.confirm('You have unsaved changes. Discard them and close this dialog?')) return;
+    modalDirty = false;
     const backdrop = document.getElementById('modal-backdrop');
-    backdrop.classList.add('hidden');
     document.getElementById('modal-body').innerHTML = '';
     document.getElementById('modal-footer').innerHTML = '';
   }
@@ -466,7 +474,7 @@
           className: danger ? 'btn-danger' : 'btn-primary',
           id: 'modal-confirm-btn',
           onClick: () => {
-            closeModal();
+            closeModal(true);
             onConfirm();
           }
         }
@@ -1117,6 +1125,8 @@
   function openQuickWeightModal(existingEntry = null, defaultDate = getTodayISO()) {
     const prefUnit = existingEntry ? existingEntry.unit : state.profile.weightUnit;
     const defaultHeight = existingEntry ? (existingEntry.heightCm || '') : (state.profile.heightCm || '');
+    const minWeight = prefUnit === 'lb' ? 44 : 20;
+    const maxWeight = prefUnit === 'lb' ? 770 : 350;
     openModal({
       title: existingEntry ? 'Edit Body Weight' : 'Log Body Weight',
       bodyHtml: `
@@ -1137,7 +1147,7 @@
           <div class="form-row-2">
             <div class="form-group">
               <label for="mw-weight">Body Weight</label>
-              <input type="number" id="mw-weight" step="0.1" min="20" max="500" value="${existingEntry ? existingEntry.weight : ''}" placeholder="e.g. 74.5" required>
+              <input type="number" id="mw-weight" step="0.1" min="${minWeight}" max="${maxWeight}" value="${existingEntry ? existingEntry.weight : ''}" placeholder="e.g. 74.5" required>
             </div>
             <div class="form-group">
               <label for="mw-height">Height for BMI (cm, optional)</label>
@@ -1148,42 +1158,49 @@
       `,
       footerButtons: [
         { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
-        {
-          label: existingEntry ? 'Update Weight' : 'Save Weight',
-          className: 'btn-primary',
-          onClick: () => {
-            const date = document.getElementById('mw-date').value;
-            const weight = parseOptionalNumber(document.getElementById('mw-weight').value);
-            const unit = document.getElementById('mw-unit').value;
-            const heightCm = parseOptionalNumber(document.getElementById('mw-height').value);
-            if (!date || weight === null || weight <= 0) {
-              showToast('Please enter a valid date and positive weight.', true);
-              return;
-            }
-            if (existingEntry) {
-              existingEntry.date = date;
-              existingEntry.weight = weight;
-              existingEntry.unit = unit;
-              existingEntry.heightCm = heightCm;
-            } else {
-              state.weights.push({
-                id: generateId('wt'),
-                date,
-                weight,
-                unit,
-                heightCm: heightCm !== null ? heightCm : state.profile.heightCm
-              });
-            }
-            if (heightCm !== null && !state.profile.heightCm) {
-              state.profile.heightCm = heightCm;
-            }
-            saveState();
-            closeModal();
-            renderActiveSection();
-            showToast('Body weight saved.');
+        { label: existingEntry ? 'Update Weight' : 'Save Weight', className: 'btn-primary', type: 'submit', form: 'modal-weight-form' }
+      ],
+      onOpen: (body) => {
+        const form = body.querySelector('#modal-weight-form');
+        const unitSelect = body.querySelector('#mw-unit');
+        const weightInput = body.querySelector('#mw-weight');
+        unitSelect.addEventListener('change', () => {
+          const isLb = unitSelect.value === 'lb';
+          weightInput.min = isLb ? '44' : '20';
+          weightInput.max = isLb ? '770' : '350';
+        });
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const date = body.querySelector('#mw-date').value;
+          const weight = parseOptionalNumber(weightInput.value);
+          const unit = unitSelect.value;
+          const heightValue = body.querySelector('#mw-height').value;
+          const heightCm = parseOptionalNumber(heightValue);
+          const min = unit === 'lb' ? 44 : 20;
+          const max = unit === 'lb' ? 770 : 350;
+          if (!date || weight === null || weight < min || weight > max) {
+            showToast('Enter a valid date and a weight within the allowed range.', true);
+            return;
           }
-        }
-      ]
+          if (heightValue !== '' && (heightCm === null || heightCm < 50 || heightCm > 260)) {
+            showToast('Height must be between 50 and 260 cm.', true);
+            return;
+          }
+          if (existingEntry) {
+            existingEntry.date = date;
+            existingEntry.weight = weight;
+            existingEntry.unit = unit;
+            existingEntry.heightCm = heightCm;
+          } else {
+            state.weights.push({ id: generateId('wt'), date, weight, unit, heightCm: heightCm !== null ? heightCm : state.profile.heightCm });
+          }
+          if (heightCm !== null && !state.profile.heightCm) state.profile.heightCm = heightCm;
+          saveState();
+          closeModal(true);
+          renderActiveSection();
+          showToast('Body weight saved.');
+        });
+      }
     });
   }
 
@@ -1237,7 +1254,7 @@
               delete state.healthLogs[d];
             }
             saveState();
-            closeModal();
+            closeModal(true);
             renderActiveSection();
             showToast(`${meta.title.replace('Log ', '')} saved.`);
           }
@@ -1916,53 +1933,70 @@
       if (!list.length) return '<div class="empty-state">No exercises added. Choose Rest day or add exercises below.</div>';
       return list.map((ex, i) => '<div class="schedule-edit-row"><div class="schedule-edit-main"><strong>' + esc(ex.name) +
         '</strong><small>' + esc(ex.equipment || 'Equipment not specified') + '</small></div>' +
-        '<label>Sets<input type="number" min="1" max="20" value="' + (Number(ex.defaultSets) || 3) + '" data-row-sets="' + i + '"></label>' +
-        '<label>Reps<input type="number" min="1" max="100" value="' + (Number(ex.defaultReps) || 10) + '" data-row-reps="' + i + '"></label>' +
-        '<button type="button" class="btn btn-ghost btn-sm" data-row-remove="' + i + '" aria-label="Remove ' + esc(ex.name) + '">Remove</button></div>').join('');
+        '<label>Sets<input type="number" min="1" max="20" step="1" required value="' + (Number(ex.defaultSets) || 3) + '" data-row-sets="' + i + '"></label>' +
+        '<label>Reps<input type="number" min="1" max="100" step="1" required value="' + (Number(ex.defaultReps) || 10) + '" data-row-reps="' + i + '"></label>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-modal-dirty="true" data-row-remove="' + i + '" aria-label="Remove ' + esc(ex.name) + '">Remove</button></div>').join('');
     }
     openModal({
       title: isDate ? 'Change — ' + formatDisplayDate(dateISO) : 'Weekly plan — ' + getWeekdayName(key),
-      bodyHtml: '<div class="form-stack">' +
+      bodyHtml: '<form id="schedule-editor-form" class="form-stack">' +
         '<div class="form-group"><label for="schedule-plan-type">Plan type</label><select id="schedule-plan-type"><option value="workout"' + (!isRest ? ' selected' : '') + '>Workout</option><option value="rest"' + (isRest ? ' selected' : '') + '>Rest day</option></select></div>' +
         '<div id="schedule-workout-fields">' +
         '<div class="form-group"><label for="sched-title-input">Workout name</label><input type="text" id="sched-title-input" value="' + esc(original.title || '') + '" placeholder="e.g. Upper body, Full body"></div>' +
         '<div class="form-row-3"><div class="form-group" style="grid-column:span 2"><label for="sched-ex-pick">Add exercise</label><select id="sched-ex-pick">' +
         state.exercises.map((e) => '<option value="' + esc(e.id) + '">' + esc(e.name) + ' (' + esc(e.equipment || 'Other') + ')</option>').join('') +
-        '</select></div><div class="form-group"><label>&nbsp;</label><button type="button" class="btn btn-secondary btn-block" id="sched-add-ex-btn">+ Add</button></div></div>' +
-        '<div id="sched-ex-list" class="schedule-edit-list">' + rowsHtml() + '</div></div></div>',
+        '</select></div><div class="form-group"><label>&nbsp;</label><button type="button" class="btn btn-secondary btn-block" id="sched-add-ex-btn" data-modal-dirty="true">+ Add</button></div></div>' +
+        '<div id="sched-ex-list" class="schedule-edit-list">' + rowsHtml() + '</div></div></form>',
       footerButtons: [
         { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
-        { label: isDate ? 'Save date override' : 'Save weekly plan', className: 'btn-primary', onClick: () => {
-          const type = document.getElementById('schedule-plan-type').value;
-          const fields = document.getElementById('schedule-workout-fields');
-          if (type === 'workout' && list.length === 0) { showToast('Add at least one exercise or choose Rest day.', true); return; }
-          fields.querySelectorAll('[data-row-sets]').forEach((input) => { const i = Number(input.dataset.rowSets); list[i].defaultSets = Math.max(1, Math.min(20, Number(input.value) || 3)); });
-          fields.querySelectorAll('[data-row-reps]').forEach((input) => { const i = Number(input.dataset.rowReps); list[i].defaultReps = Math.max(1, Math.min(100, Number(input.value) || 10)); });
-          const plan = type === 'rest' ? { type: 'rest', title: '', exercises: [] } : { type: 'custom', title: document.getElementById('sched-title-input').value.trim(), exercises: list };
-          if (isDate) state.workoutOverrides[dateISO] = plan;
-          else state.schedule[key] = { title: plan.title, exercises: plan.exercises };
-          saveState(); closeModal();
-          if (isDate) renderWorkoutDay(dateISO); else renderWorkoutSchedule();
-          renderHome();
-          showToast(isDate ? 'Date-specific plan saved.' : getWeekdayName(key) + ' plan saved.');
-        }}
+        { label: isDate ? 'Save date override' : 'Save weekly plan', className: 'btn-primary', type: 'submit', form: 'schedule-editor-form' }
       ],
       onOpen: (body) => {
+        const form = body.querySelector('#schedule-editor-form');
         const fields = body.querySelector('#schedule-workout-fields');
         const type = body.querySelector('#schedule-plan-type');
-        type.addEventListener('change', () => fields.classList.toggle('hidden', type.value === 'rest'));
         const listEl = body.querySelector('#sched-ex-list');
         function bindRows() {
           listEl.querySelectorAll('[data-row-remove]').forEach((button) => button.addEventListener('click', () => {
-            const idx = Number(button.dataset.rowRemove); list.splice(idx, 1); listEl.innerHTML = rowsHtml(); bindRows();
+            const idx = Number(button.dataset.rowRemove);
+            list.splice(idx, 1);
+            listEl.innerHTML = rowsHtml();
+            bindRows();
           }));
         }
+        type.addEventListener('change', () => fields.classList.toggle('hidden', type.value === 'rest'));
         bindRows();
         body.querySelector('#sched-add-ex-btn').addEventListener('click', () => {
           const found = state.exercises.find((e) => e.id === body.querySelector('#sched-ex-pick').value);
           if (!found) return;
           list.push({ scheduleId: generateId('planex'), exerciseId: found.id, name: found.name, equipment: found.equipment, defaultSets: 3, defaultReps: 10 });
-          listEl.innerHTML = rowsHtml(); bindRows();
+          listEl.innerHTML = rowsHtml();
+          bindRows();
+        });
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          if (type.value === 'workout' && list.length === 0) {
+            showToast('Add at least one exercise or choose Rest day.', true);
+            return;
+          }
+          fields.querySelectorAll('[data-row-sets]').forEach((input) => {
+            const i = Number(input.dataset.rowSets);
+            list[i].defaultSets = Number(input.value);
+          });
+          fields.querySelectorAll('[data-row-reps]').forEach((input) => {
+            const i = Number(input.dataset.rowReps);
+            list[i].defaultReps = Number(input.value);
+          });
+          const plan = type.value === 'rest'
+            ? { type: 'rest', title: '', exercises: [] }
+            : { type: 'custom', title: body.querySelector('#sched-title-input').value.trim(), exercises: list };
+          if (isDate) state.workoutOverrides[dateISO] = plan;
+          else state.schedule[key] = { title: plan.title, exercises: plan.exercises };
+          saveState();
+          closeModal(true);
+          if (isDate) renderWorkoutDay(dateISO); else renderWorkoutSchedule();
+          renderHome();
+          showToast(isDate ? 'Date-specific plan saved.' : getWeekdayName(key) + ' plan saved.');
         });
       }
     });
@@ -2065,7 +2099,7 @@
               exercises: workingList
             };
             saveState();
-            closeModal();
+            closeModal(true);
             renderWorkoutSchedule();
             showToast(`${getWeekdayName(key)} schedule saved.`);
           }
@@ -2117,13 +2151,13 @@
     const mistakes=Array.isArray(ex.commonMistakes)&&ex.commonMistakes.length?ex.commonMistakes:['Using momentum','Losing control of the movement','Using a load that is too heavy'];
     const safety=Array.isArray(ex.safetyTips)&&ex.safetyTips.length?ex.safetyTips:['Start with a manageable load','Use a pain-free range of motion','Stop if you feel sharp pain'];
     openModal({title:ex.name,bodyHtml:photo+'<div class="exercise-detail-meta"><span>'+esc(ex.equipment||'Equipment not specified')+'</span><span>'+esc(ex.muscleGroup||'Uncategorised')+'</span></div>'+(ex.description?'<p>'+esc(ex.description)+'</p>':'')+'<h3>How to perform</h3><ol class="exercise-guide-list">'+steps.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ol><h3>Common mistakes</h3><ul class="exercise-guide-list">'+mistakes.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ul><h3>Safety tips</h3><ul class="exercise-guide-list">'+safety.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ul>'+(ex.custom?'<div class="exercise-detail-actions"><button type="button" class="btn btn-secondary" id="exercise-edit-detail">Edit exercise</button><button type="button" class="btn btn-ghost" id="exercise-delete-detail">Delete</button></div>':''),
-      footerButtons:[{label:ex.favorite?'★ Favourited':'☆ Add to favourites',className:'btn-secondary',onClick:()=>{ex.favorite=!ex.favorite;saveState();closeModal();renderExerciseLibrary();}},{label:'Add to schedule',className:'btn-primary',onClick:()=>{closeModal();openAddExerciseToSchedule(ex);}}],
+      footerButtons:[{label:ex.favorite?'★ Favourited':'☆ Add to favourites',className:'btn-secondary',onClick:()=>{ex.favorite=!ex.favorite;saveState();closeModal(true);renderExerciseLibrary();}},{label:'Add to schedule',className:'btn-primary',onClick:()=>{closeModal();openAddExerciseToSchedule(ex);}}],
       onOpen:(body)=>{const edit=body.querySelector('#exercise-edit-detail');if(edit)edit.addEventListener('click',()=>{closeModal();openCustomExerciseModal(ex);});const del=body.querySelector('#exercise-delete-detail');if(del)del.addEventListener('click',()=>{closeModal();deleteCustomExercise(ex);});}
     });
   }
   function openAddExerciseToSchedule(ex) {
     openModal({title:'Add to weekly schedule',bodyHtml:'<div class="form-stack"><div class="form-group"><label for="library-add-day">Weekday</label><select id="library-add-day">'+WEEKDAYS.map((d)=>'<option value="'+d.id+'">'+d.name+'</option>').join('')+'</select></div><div class="form-row-2"><div class="form-group"><label for="library-add-sets">Sets</label><input id="library-add-sets" type="number" min="1" max="20" value="3"></div><div class="form-group"><label for="library-add-reps">Reps</label><input id="library-add-reps" type="number" min="1" max="100" value="10"></div></div></div>',
-      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:'Add exercise',className:'btn-primary',onClick:()=>{const day=document.getElementById('library-add-day').value,sets=Number(document.getElementById('library-add-sets').value),reps=Number(document.getElementById('library-add-reps').value);if(!Number.isInteger(sets)||sets<1||sets>20||!Number.isInteger(reps)||reps<1||reps>100){showToast('Enter valid sets and reps.',true);return;}const plan=state.schedule[day]||(state.schedule[day]={title:'',exercises:[]});plan.exercises.push({scheduleId:generateId('planex'),exerciseId:ex.id,name:ex.name,equipment:ex.equipment||'',defaultSets:sets,defaultReps:reps});saveState();closeModal();renderWorkoutSchedule();renderHome();showToast(ex.name+' added to '+getWeekdayName(day)+'.');}}]});
+      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:'Add exercise',className:'btn-primary',onClick:()=>{const day=document.getElementById('library-add-day').value,sets=Number(document.getElementById('library-add-sets').value),reps=Number(document.getElementById('library-add-reps').value);if(!Number.isInteger(sets)||sets<1||sets>20||!Number.isInteger(reps)||reps<1||reps>100){showToast('Enter valid sets and reps.',true);return;}const plan=state.schedule[day]||(state.schedule[day]={title:'',exercises:[]});plan.exercises.push({scheduleId:generateId('planex'),exerciseId:ex.id,name:ex.name,equipment:ex.equipment||'',defaultSets:sets,defaultReps:reps});saveState();closeModal(true);renderWorkoutSchedule();renderHome();showToast(ex.name+' added to '+getWeekdayName(day)+'.');}}]});
   }
   function deleteCustomExercise(ex) {
     if(!ex||!ex.custom)return;
@@ -2132,7 +2166,7 @@
   function openCustomExerciseModal(existing=null) {
     let pendingPhoto=existing?(existing.demoPhoto||''):'';
     openModal({title:existing?'Edit custom exercise':'Add custom exercise',bodyHtml:'<form class="form-stack" onsubmit="return false"><div class="form-group"><label for="ce-name">Exercise name *</label><input type="text" id="ce-name" value="'+esc(existing?existing.name:'')+'" placeholder="e.g. Bulgarian Split Squat" required></div><div class="form-group"><label for="ce-muscle">Muscle group *</label><select id="ce-muscle" required><option value="">Choose muscle group</option>'+MUSCLE_GROUPS.map((g)=>'<option value="'+esc(g)+'" '+(existing&&existing.muscleGroup===g?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-eq">Equipment (optional)</label><select id="ce-eq"><option value="">Not specified</option>'+EQUIPMENT_TYPES.map((t)=>'<option value="'+esc(t)+'" '+(existing&&existing.equipment===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-instructions">Instructions (optional, one step per line)</label><textarea id="ce-instructions" rows="4">'+esc((existing&&existing.instructions||[]).join('\\n'))+'</textarea></div><div class="form-group"><label for="ce-photo">Demonstration photo (optional)</label><input type="file" id="ce-photo" accept="image/*"><div id="ce-photo-preview" class="custom-photo-preview">'+(pendingPhoto?'<img src="'+pendingPhoto+'" alt="Exercise photo preview">':'No photo selected')+'</div><button type="button" id="ce-photo-remove" class="btn btn-ghost btn-sm">Remove photo</button></div></form>',
-      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split('\\n').map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});saveState();closeModal();renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');body.querySelector('#ce-photo').addEventListener('change',(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;if(!file.type.startsWith('image/')){showToast('Choose an image file.',true);return;}const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,720/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);pendingPhoto=canvas.toDataURL('image/jpeg',0.72);preview.innerHTML='<img src="'+pendingPhoto+'" alt="Exercise photo preview">';};img.src=reader.result;};reader.readAsDataURL(file);});body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';preview.textContent='No photo selected';});}
+      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split('\\n').map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});saveState();closeModal(true);renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');body.querySelector('#ce-photo').addEventListener('change',(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;if(!file.type.startsWith('image/')){showToast('Choose an image file.',true);return;}const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,720/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);pendingPhoto=canvas.toDataURL('image/jpeg',0.72);preview.innerHTML='<img src="'+pendingPhoto+'" alt="Exercise photo preview">';};img.src=reader.result;};reader.readAsDataURL(file);});body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';preview.textContent='No photo selected';});}
     });
   }
 
@@ -2845,7 +2879,7 @@
                 state.photos.pop();
                 return;
               }
-              closeModal();
+              closeModal(true);
               renderPhotoJournalTab();
               showToast('Progress photo saved locally.');
             } catch (err) {
@@ -2994,7 +3028,7 @@
               state = incoming;
               applyTheme(state.profile.theme, false);
               const res = saveState();
-              closeModal();
+              closeModal(true);
               if (res.ok) {
                 renderActiveSection();
                 setBackupFeedback('Backup restored successfully.', false);
@@ -3176,8 +3210,14 @@
     // Profile events
     document.getElementById('profile-info-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      const heightValue = document.getElementById('profile-height').value;
+      const heightCm = parseOptionalNumber(heightValue);
+      if (heightValue !== '' && (heightCm === null || heightCm < 50 || heightCm > 260)) {
+        showToast('Height must be between 50 and 260 cm.', true);
+        return;
+      }
       state.profile.name = document.getElementById('profile-name').value.trim();
-      state.profile.heightCm = parseOptionalNumber(document.getElementById('profile-height').value);
+      state.profile.heightCm = heightCm;
       state.profile.weightUnit = document.getElementById('profile-weight-unit').value;
       state.profile.waterUnit = document.getElementById('profile-water-unit').value;
       const newTheme = document.getElementById('profile-theme').value;
