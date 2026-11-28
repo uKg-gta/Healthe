@@ -1,47 +1,64 @@
 # GymLog
 
-**GymLog** is a private, mobile-first personal fitness, nutrition, health, and performance tracking web application built strictly with **HTML, CSS, and Vanilla JavaScript**.
+**GymLog** is a private, mobile-first fitness and personal health tracking web app built with **HTML, CSS and vanilla JavaScript**.
 
-All personal data and progress photographs are stored exclusively in the user's browser (`localStorage`) with zero backend, zero accounts, zero third-party frameworks, and zero external APIs.
+## Privacy and storage
 
-## Features
+GymLog currently stores personal data and progress photos in the browser on the device where they are entered, using `localStorage`. There is no account system, backend, or cloud sync in the current release. Use the built-in JSON backup and restore tools before changing devices or clearing browser data.
 
-- **Home Dashboard**: Daily overview of workout status, latest body weight, calculated BMI, calorie & macronutrient intake against targets, water, sleep, steps, one-tap quick logging, and an honest 7-day trend chart.
-- **Workouts**:
-  - Flexible weekday scheduling (no forced weekly split).
-  - Built-in + custom exercise library (`Barbell`, `Dumbbell` per hand, `Machine stack`, `Bodyweight`) supporting `kg` and `lb`.
-  - Simple workout logging (sets, reps, weight, unit) with unlimited history and filters by date, weekday, and exercise.
-  - Automatic Personal Records (heaviest weight, highest reps, best recorded performance).
-  - **Same-Weekday Comparison**: Compare any weekday session against prior sessions on the same weekday with per-exercise deltas and status (`Improved`, `Declined`, `Stable`).
-- **Nutrition**:
-  - Manual daily food list (no rigid meal categories) supporting calories, protein, carbs, fats, fibre, sugar, sodium, and optional micronutrients.
-  - Reusable saved food profiles with automatic quantity scaling.
-  - Fully user-controlled daily targets with current, remaining, and percentage progress.
-- **Progress & Analytics**:
-  - 10 interactive SVG charts with date range (`7D`, `30D`, `90D`, `1Y`, `All`) and `Daily / Weekly / Monthly` aggregation: Body Weight, BMI, Calories, Protein, Carbs & Fat, Workout Performance, Exercise-Specific Strength Progression, Water, Sleep, and Steps.
-  - Honest gap handling: missing days are never fabricated as zero.
-  - Body weight & historical BMI log (snapshots height per entry).
-  - Private Progress Photo Journal with client-side image compression, live storage capacity warnings, chronological gallery, and side-by-side comparison.
-- **Profile & Data Ownership**:
-  - Optional personal fields (name, height), preferred weight & water units, and light/dark theme persistence.
-  - JSON backup export and validated JSON import with overwrite-protection preview.
+## Current features
 
-## File Structure
+- **Home dashboard**
+  - Date-aware workout checklist and daily health overview.
+  - Gym Mode and Normal Dashboard views based on the time of day.
+  - Quick logging for water, sleep, steps and body weight.
+  - Seven-day health and workout trends.
+- **Workout planning**
+  - Recurring weekly workout schedule and date-specific overrides.
+  - Daily exercise checklist with sets and reps.
+  - Historical plan snapshots so later schedule edits do not rewrite recorded days.
+  - Workout consistency and completion tracking.
+- **Exercise library**
+  - 51 built-in exercises across 12 muscle groups.
+  - Exercise-specific instructions, common mistakes and safety tips.
+  - Search, muscle-group filters, favourites and custom exercises.
+  - Add library exercises to the weekly schedule.
+  - Built-in exercise photos are not currently included; custom exercises may include a user-selected photo.
+- **Calendar**
+  - Monthly calendar with workout, health, weight and photo activity indicators.
+  - Daily summary and recorded-metric score with explicit data-coverage count.
+- **Progress**
+  - Overview, Workout, Health and Photos sections.
+  - Date ranges: 7 days, 30 days, 3 months, 6 months, all time and custom.
+  - Workout consistency and completion charts.
+  - Water, sleep, steps and body-weight trends with history editing and deletion.
+  - Adult BMI card using Asian-Indian screening cut-offs when height and weight are available. BMI is a screening measure, not a diagnosis.
+  - Private photo journal with chronological gallery and photo comparison.
+- **Profile and data ownership**
+  - Optional name and height, weight unit (kg/lb), water unit (ml/L), light/dark theme and editable daily targets.
+  - JSON backup export and validated JSON restore.
+  - Full reset option.
 
-- `index.html` — Semantic application shell and navigation
-- `styles.css` — Clinical off-white & forest green design system (light + dark themes)
-- `app.js` — Application state, localStorage persistence, analytics, SVG charts, and UI controllers
-- `README.md` — Project documentation and GitHub Pages deployment guide
+## Current limitations
 
-## Hosting on GitHub Pages
+- **Local-only data:** records do not sync between devices. Export a JSON backup from Profile before switching browsers/devices.
+- **Browser storage:** localStorage has a limited quota. Photos are compressed, but many photos can still fill browser storage.
+- **No cloud account or recovery:** cloud sync and account recovery are not part of the current release.
+- **No nutrition tracking:** calorie, macro and food logging are not currently available.
+- **No workout load history or PR tracking:** the current workout experience tracks scheduled checklist completion, not lifting volume, personal records or session-by-session load.
+- **No reminders or notifications.**
+- **No built-in exercise photo set:** the library currently provides text guidance; exercise images have not yet been added.
 
-1. Create a GitHub repository (e.g., `gymlog`) and upload `index.html`, `styles.css`, `app.js`, and `README.md` to the root of the `main` branch.
+## File structure
+
+- `index.html` — application shell and navigation
+- `styles.css` — responsive styling and light/dark themes
+- `app.js` — application logic, local storage, exercise library, analytics and charts
+- `README.md` — project documentation
+
+## GitHub Pages deployment
+
+1. Keep `index.html`, `styles.css`, `app.js` and `README.md` in the repository root.
 2. In GitHub, open **Settings → Pages**.
-3. Under **Source**, choose **Deploy from a branch**, select `main` and `/ (root)`, then click **Save**.
-4. Open the published GitHub Pages URL on your Android phone (and optionally use Chrome's **Add to Home screen** for an app-like experience).
-
-## Known Limitations
-
-- **Browser Storage Quota**: Browser `localStorage` is typically limited to ~5 MB per origin. Progress photos are automatically compressed (max 800 px JPEG) and a live storage meter warns at 70% and 88% usage, but storing dozens of high-resolution photos will eventually require exporting a JSON backup and pruning older photos.
-- **Single-Device Persistence**: By design, data stays strictly on the device/browser where it is entered. To move or back up data across devices, use **Profile → Export JSON Backup** and **Import JSON Backup**.
-- **No Reminders or Notifications**: Intentionally omitted per specification.
+3. Choose **Deploy from a branch**, select `main` and `/(root)`, then save.
+4. Open the published Pages URL on your phone. You can optionally use the browser's **Add to Home screen** feature.
