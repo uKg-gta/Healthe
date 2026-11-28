@@ -295,6 +295,9 @@
     homeTrendDetailOpen: false,
     progressRange: '30',
     progressGranularity: 'daily',
+    progressStartDate: shiftISODate(getTodayISO(), -29),
+    progressEndDate: getTodayISO(),
+    healthDetail: '',
     selectedStrengthExercise: '',
     compareWeekday: String(new Date().getDay()),
     compareCurrentId: '',
@@ -2681,7 +2684,9 @@
         ...state.weights.map((w) => w.date),
         ...state.workouts.map((w) => w.date),
         ...Object.keys(state.nutritionLogs),
-        ...Object.keys(state.healthLogs)
+        ...Object.keys(state.healthLogs),
+        ...Object.keys(state.workoutChecklists),
+        ...(state.photos || []).map((p) => p.date)
       ].filter(Boolean).sort();
       if (allDates.length === 0) return [endISO];
       const start = allDates[0];
@@ -2751,11 +2756,170 @@
     return `Latest: ${latest}${unit} · Avg: ${avg}${unit} (${valid.length} logged)`;
   }
 
+  function getProgressDates() {
+    if (uiState.progressRange === 'custom') {
+      const start = uiState.progressStartDate || getTodayISO();
+      const end = uiState.progressEndDate || getTodayISO();
+      if (start > end) return [];
+      const dates = [];
+      let cursor = start, guard = 0;
+      while (cursor <= end && guard < 2000) { dates.push(cursor); cursor = shiftISODate(cursor, 1); guard++; }
+      return dates;
+    }
+    return getDateWindow(uiState.progressRange);
+  }
+
+  function getRecordedWorkoutRows(dates) {
+    const dateSet = new Set(dates);
+    return Object.keys(state.workoutChecklists || {}).filter((date) => dateSet.has(date)).sort().map((date) => {
+      const plan = getWorkoutPlanForDate(date);
+      const daily = state.workoutChecklists[date] || {};
+      if (plan.type === 'rest' || !Array.isArray(plan.exercises) || !plan.exercises.length) return null;
+      const done = new Set(Array.isArray(daily.completed) ? daily.completed : []);
+      const total = plan.exercises.length;
+      const completed = plan.exercises.filter((ex) => done.has(ex.scheduleId)).length;
+      const recorded = daily.touched === true || daily.status === 'missed' || daily.status === 'completed';
+      if (!recorded) return null;
+      return { date, completed, total, percent: Math.round(completed / total * 100), status: daily.status || (completed === total ? 'completed' : 'in_progress') };
+    }).filter(Boolean);
+  }
+
   function renderProgress() {
-    renderAllProgressCharts();
-    renderWeightHistoryTab();
-    renderHealthHistoryTab();
+    const range = document.getElementById('progress-range');
+    if (range) range.value = uiState.progressRange;
+    document.getElementById('progress-custom-range').classList.toggle('hidden', uiState.progressRange !== 'custom');
+    document.getElementById('progress-start-date').value = uiState.progressStartDate;
+    document.getElementById('progress-end-date').value = uiState.progressEndDate;
+    renderProgressOverview();
+    renderProgressWorkout();
+    renderProgressHealth();
     renderPhotoJournalTab();
+    if (uiState.healthDetail) renderHealthDetail(uiState.healthDetail);
+  }
+
+  function renderProgressOverview() {
+    const dates = getProgressDates();
+    const rows = getRecordedWorkoutRows(dates);
+    const average = rows.length ? Math.round(rows.reduce((sum, row) => sum + row.percent, 0) / rows.length) : null;
+    const healthDays = dates.filter((date) => {
+      const l = state.healthLogs[date];
+      return l && ['water','sleep','steps'].some((key) => l[key] !== null && l[key] !== undefined);
+    }).length;
+    const weights = state.weights.filter((w) => dates.includes(w.date)).sort((a,b) => a.date.localeCompare(b.date));
+    const weightChange = weights.length > 1 ? roundNum(convertWeight(weights[weights.length-1].weight,weights[weights.length-1].unit,state.profile.weightUnit)-convertWeight(weights[0].weight,weights[0].unit,state.profile.weightUnit),1) : null;
+    document.getElementById('progress-overview-stats').innerHTML =
+      '<div class="stat-box"><div class="stat-label">Workout completion</div><div class="metric-value">' + (average === null ? '—' : average + '%') + '</div></div>' +
+      '<div class="stat-box"><div class="stat-label">Recorded workout days</div><div class="metric-value">' + rows.length + '</div></div>' +
+      '<div class="stat-box"><div class="stat-label">Health log days</div><div class="metric-value">' + healthDays + '</div></div>' +
+      '<div class="stat-box"><div class="stat-label">Weight change</div><div class="metric-value">' + (weightChange === null ? '—' : (weightChange > 0 ? '+' : '') + weightChange + '<span class="metric-unit">' + esc(state.profile.weightUnit) + '</span>') + '</div></div>';
+    renderSVGChart(document.getElementById('progress-overview-workout-chart'), {
+      labels: rows.map((r) => formatShortDate(r.date)),
+      series: [{ name: 'Workout completion', color: 'var(--accent)', values: rows.map((r) => r.percent), unit: '%' }],
+      type: 'line', yMinZero: true, emptyMessage: 'No recorded workout checklists in this period.'
+    });
+    const metrics = [
+      {key:'water',label:'Water',unit:state.profile.waterUnit==='L'?'L':'ml',format:(v)=>formatWater(v,state.profile.waterUnit)},
+      {key:'sleep',label:'Sleep',unit:'hrs',format:(v)=>roundNum(v,1)+' hrs'},
+      {key:'steps',label:'Steps',unit:'',format:(v)=>Number(v).toLocaleString()}
+    ];
+    document.getElementById('progress-overview-health').innerHTML = metrics.map((m) => {
+      const vals = dates.map((d)=>{const l=state.healthLogs[d];return l&&l[m.key]!==null&&l[m.key]!==undefined?Number(l[m.key]):null;}).filter(v=>v!==null);
+      const avg = vals.length ? roundNum(vals.reduce((a,b)=>a+b,0)/vals.length,1) : null;
+      return '<div class="progress-overview-row"><span>'+m.label+'</span><strong>'+(avg===null?'No records':m.format(avg))+'</strong></div>';
+    }).join('') || '<div class="empty-state">No health records in this period.</div>';
+  }
+
+  function renderProgressWorkout() {
+    const dates = getProgressDates();
+    const rows = getRecordedWorkoutRows(dates);
+    const average = rows.length ? Math.round(rows.reduce((sum,row)=>sum+row.percent,0)/rows.length) : null;
+    const completed = rows.filter((r)=>r.percent===100).length;
+    const missed = rows.filter((r)=>r.status==='missed').length;
+    document.getElementById('progress-workout-stats').innerHTML =
+      '<div class="stat-box"><div class="stat-label">Average completion</div><div class="metric-value">'+(average===null?'—':average+'%')+'</div></div>' +
+      '<div class="stat-box"><div class="stat-label">Recorded days</div><div class="metric-value">'+rows.length+'</div></div>' +
+      '<div class="stat-box"><div class="stat-label">Fully completed</div><div class="metric-value">'+completed+'</div></div>' +
+      '<div class="stat-box"><div class="stat-label">Marked missed</div><div class="metric-value">'+missed+'</div></div>';
+    renderSVGChart(document.getElementById('progress-workout-chart'), {
+      labels: rows.map((r)=>formatShortDate(r.date)),
+      series: [{name:'Completion',color:'var(--accent)',values:rows.map((r)=>r.percent),unit:'%'}],
+      type:'line',yMinZero:true,emptyMessage:'No recorded workout checklists in this period.'
+    });
+    const history=document.getElementById('progress-workout-history');
+    history.innerHTML=rows.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Completed</th><th>Completion</th><th>Status</th></tr></thead><tbody>'+rows.slice().reverse().map((r)=>'<tr><td>'+esc(formatDisplayDate(r.date))+'</td><td>'+r.completed+' / '+r.total+'</td><td>'+r.percent+'%</td><td>'+(r.status==='missed'?'Missed':r.percent===100?'Completed':'In progress')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state">No workout checklist history recorded yet.</div>';
+  }
+
+  function progressMetricConfig(key) {
+    const configs = {
+      sleep:{label:'Sleep',unit:'hrs',target:Number(state.targets.sleep)>0?Number(state.targets.sleep):7,color:'var(--series-4)',format:(v)=>roundNum(v,1)+' hrs'},
+      water:{label:'Water',unit:state.profile.waterUnit==='L'?'L':'ml',target:Number(state.targets.water)>0?Number(state.targets.water):2500,color:'var(--series-2)',format:(v)=>formatWater(v,state.profile.waterUnit),chartValue:(v)=>state.profile.waterUnit==='L'?v/1000:v,chartTarget:state.profile.waterUnit==='L'?((Number(state.targets.water)>0?Number(state.targets.water):2500)/1000):(Number(state.targets.water)>0?Number(state.targets.water):2500)},
+      steps:{label:'Steps',unit:'steps',target:Number(state.targets.steps)>0?Number(state.targets.steps):7000,color:'var(--accent)',format:(v)=>Number(v).toLocaleString()},
+      weight:{label:'Body Weight',unit:state.profile.weightUnit,target:null,color:'var(--series-3)',format:(v)=>roundNum(v,1)+' '+state.profile.weightUnit}
+    };
+    return configs[key];
+  }
+
+  function getProgressMetricRecords(key, dates) {
+    if (key==='weight') {
+      const dateSet=new Set(dates);
+      const latestByDate={};
+      state.weights.filter(w=>dateSet.has(w.date)).forEach(w=>{latestByDate[w.date]=roundNum(convertWeight(w.weight,w.unit,state.profile.weightUnit),1);});
+      return Object.keys(latestByDate).sort().map(date=>({date,value:latestByDate[date]}));
+    }
+    return dates.map(date=>({date,value:state.healthLogs[date]?state.healthLogs[date][key]:null})).filter(row=>row.value!==null&&row.value!==undefined&&Number.isFinite(Number(row.value))).map(row=>({...row,value:Number(row.value)}));
+  }
+
+  function renderProgressHealth() {
+    const dates=getProgressDates();
+    ['sleep','water','steps','weight'].forEach((key)=>{
+      const config=progressMetricConfig(key),records=getProgressMetricRecords(key,dates);
+      const values=records.map(r=>r.value);
+      const avg=values.length?roundNum(values.reduce((a,b)=>a+b,0)/values.length,1):null;
+      const stat=document.getElementById('health-'+key+'-stat');
+      stat.textContent=avg===null?'No records':('Average: '+config.format(avg)+' · '+values.length+' logged');
+      const chartValues=records.map(r=>key==='water'&&state.profile.waterUnit==='L'?r.value/1000:r.value);
+      const target=key==='water'?config.chartTarget:config.target;
+      renderSVGChart(document.getElementById('health-'+key+'-chart'),{
+        labels:records.map(r=>formatShortDate(r.date)),
+        series:[{name:config.label,color:config.color,values:chartValues,unit:key==='water'?config.unit:config.unit}],
+        type:key==='steps'||key==='water'?'bar':'line',targetValue:target,yMinZero:key!=='weight',
+        emptyMessage:'No '+config.label.toLowerCase()+' records in this period.'
+      });
+    });
+  }
+
+  function renderHealthDetail(key) {
+    const config=progressMetricConfig(key);
+    if(!config)return;
+    uiState.healthDetail=key;
+    document.getElementById('progress-health-grid').classList.add('hidden');
+    const detail=document.getElementById('progress-health-detail');
+    detail.classList.remove('hidden');
+    document.getElementById('health-detail-heading').textContent=config.label+' History';
+    document.getElementById('health-detail-subtitle').textContent='Detailed trend and recorded entries for the selected date range';
+    const records=getProgressMetricRecords(key,getProgressDates());
+    const chartValues=records.map(r=>key==='water'&&state.profile.waterUnit==='L'?r.value/1000:r.value);
+    renderSVGChart(document.getElementById('health-detail-chart'),{
+      labels:records.map(r=>formatShortDate(r.date)),
+      series:[{name:config.label,color:config.color,values:chartValues,unit:config.unit}],
+      type:key==='steps'||key==='water'?'bar':'line',
+      targetValue:key==='water'?config.chartTarget:config.target,yMinZero:key!=='weight',
+      emptyMessage:'No '+config.label.toLowerCase()+' records in this period.'
+    });
+    const history=document.getElementById('health-detail-history');
+    if(!records.length){history.innerHTML='<div class="empty-state">No history for this metric in this period.</div>';return;}
+    history.innerHTML='<div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th class="table-num">Value</th><th></th></tr></thead><tbody>'+records.slice().reverse().map((r)=>'<tr><td>'+esc(formatDisplayDate(r.date))+'</td><td class="table-num">'+esc(config.format(r.value))+'</td><td class="table-num"><button type="button" class="btn btn-ghost btn-sm" data-health-edit="'+esc(r.date)+'">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-health-delete="'+esc(r.date)+'">Delete</button></td></tr>').join('')+'</tbody></table></div>';
+    history.querySelectorAll('[data-health-edit]').forEach((btn)=>btn.addEventListener('click',()=>{
+      const date=btn.dataset.healthEdit;
+      if(key==='weight'){const entry=state.weights.filter(w=>w.date===date).slice(-1)[0];if(entry)openQuickWeightModal(entry);}
+      else openQuickHealthModal(key,date);
+    }));
+    history.querySelectorAll('[data-health-delete]').forEach((btn)=>btn.addEventListener('click',()=>{
+      const date=btn.dataset.healthDelete;
+      if(key==='weight')state.weights=state.weights.filter(w=>w.date!==date);
+      else {if(state.healthLogs[date]){state.healthLogs[date][key]=null;if(['water','sleep','steps'].every(k=>state.healthLogs[date][k]===null||state.healthLogs[date][k]===undefined))delete state.healthLogs[date];}}
+      saveState();renderProgress();showToast(config.label+' record deleted.');
+    }));
   }
 
   function renderAllProgressCharts() {
@@ -3200,20 +3364,24 @@
     };
     compareView.innerHTML = `${renderSlot(photoA, 'Photo A')}${renderSlot(photoB, 'Photo B')}`;
 
-    galleryEl.innerHTML = sorted
-      .map(
-        (p) => `
+    const photoGroups = new Map();
+    sorted.forEach((photo) => {
+      const monthKey = photo.date.slice(0,7);
+      if (!photoGroups.has(monthKey)) photoGroups.set(monthKey, []);
+      photoGroups.get(monthKey).push(photo);
+    });
+    galleryEl.innerHTML = Array.from(photoGroups.entries()).map(([month, photos]) => {
+      const monthLabel = parseISODate(month + '-01').toLocaleDateString(undefined,{month:'long',year:'numeric'});
+      return '<section class="photo-month-group"><h3>'+esc(monthLabel)+'</h3><div class="photo-gallery-grid">'+photos.map((p) => `
         <div class="photo-card">
           <img src="${p.dataUrl}" alt="Progress photo on ${esc(p.date)}" data-photo-view="${esc(p.id)}">
           <div class="photo-card-footer">
-            <strong class="num" style="font-size:0.82rem;">${esc(p.date)}</strong>
+            <strong class="num" style="font-size:0.82rem;">${esc(formatDisplayDate(p.date))}</strong>
             ${p.note ? `<div class="metric-sub">${esc(p.note)}</div>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-photo-del="${esc(p.id)}">Delete</button>
           </div>
-        </div>
-      `
-      )
-      .join('');
+        </div>`).join('')+'</div></section>';
+    }).join('');
     galleryEl.querySelectorAll('[data-photo-view]').forEach((img) => {
       img.addEventListener('click', () => {
         const p = state.photos.find((x) => x.id === img.dataset.photoView);
@@ -3725,27 +3893,23 @@
 
     // Progress events
     document.getElementById('progress-range').addEventListener('change', (e) => {
-      uiState.progressRange = e.target.value;
-      renderAllProgressCharts();
+      uiState.progressRange=e.target.value;
+      document.getElementById('progress-custom-range').classList.toggle('hidden',uiState.progressRange!=='custom');
+      renderProgress();
     });
-    document.getElementById('progress-granularity').addEventListener('change', (e) => {
-      uiState.progressGranularity = e.target.value;
-      renderAllProgressCharts();
+    document.getElementById('progress-start-date').addEventListener('change',(e)=>{uiState.progressStartDate=e.target.value||getTodayISO();renderProgress();});
+    document.getElementById('progress-end-date').addEventListener('change',(e)=>{uiState.progressEndDate=e.target.value||getTodayISO();renderProgress();});
+    document.getElementById('btn-add-weight-entry').addEventListener('click',()=>openQuickWeightModal());
+    document.getElementById('btn-add-photo').addEventListener('click',openAddPhotoModal);
+    document.getElementById('progress-health-grid').querySelectorAll('[data-health-add]').forEach((btn)=>btn.addEventListener('click',()=>openQuickHealthModal(btn.dataset.healthAdd,getTodayISO())));
+    document.getElementById('progress-health-grid').querySelectorAll('[data-health-detail]').forEach((btn)=>btn.addEventListener('click',()=>renderHealthDetail(btn.dataset.healthDetail)));
+    document.getElementById('health-detail-back').addEventListener('click',()=>{
+      uiState.healthDetail='';
+      document.getElementById('progress-health-detail').classList.add('hidden');
+      document.getElementById('progress-health-grid').classList.remove('hidden');
     });
-    document.getElementById('chart-exercise-select').addEventListener('change', (e) => {
-      uiState.selectedStrengthExercise = e.target.value;
-      renderExerciseStrengthChart(getDateWindow(uiState.progressRange));
-    });
-    document.getElementById('btn-add-weight-entry').addEventListener('click', () => openQuickWeightModal());
-    document.getElementById('btn-add-photo').addEventListener('click', openAddPhotoModal);
-    document.getElementById('photo-compare-a').addEventListener('change', (e) => {
-      uiState.photoCompareA = e.target.value;
-      renderPhotoJournalTab();
-    });
-    document.getElementById('photo-compare-b').addEventListener('change', (e) => {
-      uiState.photoCompareB = e.target.value;
-      renderPhotoJournalTab();
-    });
+    document.getElementById('photo-compare-a').addEventListener('change',(e)=>{uiState.photoCompareA=e.target.value;renderPhotoJournalTab();});
+    document.getElementById('photo-compare-b').addEventListener('change',(e)=>{uiState.photoCompareB=e.target.value;renderPhotoJournalTab();});
 
     // Profile events
     document.getElementById('profile-info-form').addEventListener('submit', (e) => {
