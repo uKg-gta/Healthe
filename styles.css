@@ -1482,3 +1482,18 @@ body.photo-compare-open { overflow: hidden; }
   .photo-compare-full-content { grid-template-columns: 1fr; gap: 18px; }
   .photo-compare-full-item img { height: min(72vh,760px); }
 }
+
+
+/* BMI card */
+.bmi-card{display:flex;flex-direction:column;gap:12px}
+.bmi-value-wrap{display:flex;align-items:baseline;gap:5px}
+.bmi-value{font-size:1.8rem;line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
+.bmi-unit{font-size:.72rem;color:var(--text-muted)}
+.bmi-assessment-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.bmi-category{font-weight:650;font-size:.9rem}
+.bmi-rating{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:.75rem;font-weight:700}
+.bmi-rating-good{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+.bmi-rating-caution{color:var(--text);background:var(--surface-subtle)}
+.bmi-rating-warning{color:var(--text);background:var(--surface-subtle);border-color:var(--text-muted)}
+.bmi-note{line-height:1.55;max-width:850px}
+.bmi-reference{margin:0;color:var(--text-muted);font-size:.72rem;line-height:1.5}
