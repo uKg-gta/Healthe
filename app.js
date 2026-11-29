@@ -426,7 +426,12 @@
           exercises: Array.isArray(value.exercises) ? value.exercises.filter((row) => row && typeof row === 'object' && !Array.isArray(row)) : []
         }]))
         : {},
-      photos: Array.isArray(raw.photos) ? raw.photos.filter((row) => row && typeof row === 'object' && !Array.isArray(row)) : []
+      photos: Array.isArray(raw.photos)
+        ? raw.photos.filter((row) => row && typeof row === 'object' && !Array.isArray(row)).map((photo, index) => ({
+          ...photo,
+          id: typeof photo.id === 'string' && photo.id.trim() ? photo.id : 'legacy_photo_' + (photo.date || 'undated') + '_' + index
+        }))
+        : []
     };
 
     if (raw.schedule && typeof raw.schedule === 'object' && !Array.isArray(raw.schedule)) {
