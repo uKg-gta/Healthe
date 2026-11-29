@@ -516,6 +516,7 @@
     });
 
     backdrop.classList.remove('hidden');
+    document.body.classList.add('modal-open');
     if (onOpen) onOpen(bodyEl);
   }
 
@@ -528,6 +529,7 @@
     const titleEl = document.getElementById('modal-title');
     if (titleEl) titleEl.textContent = '';
     backdrop.classList.add('hidden');
+    document.body.classList.remove('modal-open');
     modalDirty = false;
   }
 

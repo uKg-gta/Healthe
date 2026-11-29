@@ -1492,7 +1492,7 @@ button.calendar-day{cursor:pointer}
 .photo-compare-full-item figcaption { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
 .photo-compare-full-item figcaption span,.photo-compare-full-item figcaption small { color: var(--text-muted); font-size: var(--fs-xs); }
 .photo-compare-full-item img { display: block; width: 100%; height: min(76vh,900px); object-fit: contain; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-body.photo-compare-open { overflow: hidden; }
+body.modal-open, body.photo-compare-open { overflow: hidden; }
 @media(max-width:600px) {
   .photo-compare-full-content { grid-template-columns: 1fr; gap: 18px; }
   .photo-compare-full-item img { height: min(72vh,760px); }
