@@ -230,7 +230,7 @@
         <article class="card progress-range-card">
           <div class="form-group"><label for="progress-range">Date range</label><select id="progress-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 3 months</option><option value="180">Last 6 months</option><option value="all">All time</option><option value="custom">Custom range</option></select></div>
           <div id="progress-custom-range" class="progress-custom-range hidden"><div class="form-group"><label for="progress-start-date">From</label><input type="date" id="progress-start-date"></div><div class="form-group"><label for="progress-end-date">To</label><input type="date" id="progress-end-date"></div></div>
-          <p class="card-note">Missing entries remain gaps and are not counted as zero.</p>
+          <p id="progress-range-feedback" class="card-note" role="status" aria-live="polite">Missing entries remain gaps and are not counted as zero.</p>
         </article>
         <div id="subtab-progress-overview" class="subtab-panel active" role="tabpanel" aria-labelledby="tab-progress-overview" tabindex="0">
           <div id="progress-overview-stats" class="summary-strip"></div>

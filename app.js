@@ -11,6 +11,7 @@
   const SCHEMA_VERSION = 1;
   const KG_TO_LB = 2.2046226218;
   const STORAGE_BUDGET_BYTES = 5 * 1024 * 1024; // Conservative 5 MB browser localStorage budget
+  const MAX_CUSTOM_RANGE_DAYS = 3650; // Explicit limit keeps daily SVG plots responsive.
 
   const WEEKDAYS = [
     { id: 1, name: 'Monday', short: 'Mon' },
@@ -2645,14 +2646,30 @@
     return dates;
   }
 
+  function getCustomProgressRangeError() {
+    if (uiState.progressRange !== 'custom') return '';
+    const start = uiState.progressStartDate || getTodayISO();
+    const end = uiState.progressEndDate || getTodayISO();
+    if (!isValidISODate(start) || !isValidISODate(end)) return 'Choose valid start and end dates for the custom range.';
+    if (start > end) return 'The start date must be on or before the end date.';
+    if (end > getTodayISO()) return 'Custom progress ranges cannot include future dates.';
+    const startTime = Date.parse(start + 'T00:00:00Z');
+    const endTime = Date.parse(end + 'T00:00:00Z');
+    const dayCount = Math.floor((endTime - startTime) / 86400000) + 1;
+    if (!Number.isFinite(dayCount) || dayCount < 1) return 'The selected custom date range is invalid.';
+    if (dayCount > MAX_CUSTOM_RANGE_DAYS) return 'Custom progress ranges are limited to 3,650 days (10 years). Shorten the range to view complete daily data.';
+    return '';
+  }
+
   function getProgressDates() {
     if (uiState.progressRange === 'custom') {
+      const rangeError = getCustomProgressRangeError();
+      if (rangeError) return [];
       const start = uiState.progressStartDate || getTodayISO();
       const end = uiState.progressEndDate || getTodayISO();
-      if (start > end) return [];
+      const dayCount = Math.floor((Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000) + 1;
       const dates = [];
-      let cursor = start, guard = 0;
-      while (cursor <= end && guard < 2000) { dates.push(cursor); cursor = shiftISODate(cursor, 1); guard++; }
+      for (let offset = 0; offset < dayCount; offset++) dates.push(shiftISODate(start, offset));
       return dates;
     }
     return getDateWindow(uiState.progressRange);
@@ -2677,8 +2694,18 @@
     const range = document.getElementById('progress-range');
     if (range) range.value = uiState.progressRange;
     document.getElementById('progress-custom-range').classList.toggle('hidden', uiState.progressRange !== 'custom');
-    document.getElementById('progress-start-date').value = uiState.progressStartDate;
-    document.getElementById('progress-end-date').value = uiState.progressEndDate;
+    const startInput = document.getElementById('progress-start-date');
+    const endInput = document.getElementById('progress-end-date');
+    startInput.value = uiState.progressStartDate;
+    endInput.value = uiState.progressEndDate;
+    startInput.max = getTodayISO();
+    endInput.max = getTodayISO();
+    const rangeFeedback = document.getElementById('progress-range-feedback');
+    if (rangeFeedback) {
+      const rangeError = getCustomProgressRangeError();
+      rangeFeedback.textContent = rangeError || 'Missing entries remain gaps and are not counted as zero.';
+      rangeFeedback.setAttribute('role', rangeError ? 'alert' : 'status');
+    }
     renderProgressOverview();
     renderProgressWorkout();
     renderProgressHealth();
