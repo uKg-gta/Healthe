@@ -375,6 +375,15 @@
             </label>
             <button type="button" class="btn btn-danger-outline" id="btn-reset-data">Reset All Data</button>
           </div>
+          <div id="storage-recovery-panel" class="storage-recovery-panel hidden" role="status" aria-live="polite">
+            <strong>Saved data needs recovery</strong>
+            <p id="storage-recovery-summary"></p>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-export-recovery-raw">Export original raw data</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-storage-recovery" disabled>Save recovered records</button>
+            </div>
+            <p class="card-note">Export the original first. Saving recovered records replaces the damaged stored version.</p>
+          </div>
           <div id="backup-feedback" class="inline-feedback hidden" role="status" aria-live="polite"></div>
         </article>
       </section>

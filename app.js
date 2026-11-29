@@ -370,7 +370,7 @@
       schemaVersion: SCHEMA_VERSION,
       profile: {
         ...base.profile,
-        ...(raw.profile && typeof raw.profile === 'object' ? raw.profile : {})
+        ...(raw.profile && typeof raw.profile === 'object' && !Array.isArray(raw.profile) ? raw.profile : {})
       },
       targets: {
         water: Number(raw.targets && raw.targets.water) > 0 ? Number(raw.targets.water) : base.targets.water,
@@ -378,34 +378,61 @@
         steps: Number(raw.targets && raw.targets.steps) > 0 ? Number(raw.targets.steps) : base.targets.steps
       },
       exercises: (() => {
-        const saved = Array.isArray(raw.exercises) ? raw.exercises : [];
+        const saved = Array.isArray(raw.exercises)
+          ? raw.exercises.filter((e) => e && typeof e === 'object' && !Array.isArray(e)).map((exercise, index) => {
+            const builtinMatch = !exercise.id
+              ? base.exercises.find((item) => item.name === exercise.name)
+              : null;
+            return {
+              ...exercise,
+              id: typeof exercise.id === 'string' && exercise.id
+                ? exercise.id
+                : (builtinMatch ? builtinMatch.id : generateId('recovered_ex')),
+              name: typeof exercise.name === 'string' && exercise.name.trim()
+                ? exercise.name
+                : 'Recovered exercise ' + (index + 1),
+              muscleGroup: exercise.muscleGroup || 'Other',
+              custom: exercise.custom === true || !builtinMatch
+            };
+          })
+          : [];
         const byId = new Map(saved.map((e) => [e.id, e]));
         const mergedExercises = base.exercises.map((e) => ({ ...e, ...(byId.get(e.id) || {}) }));
-        saved.filter((e) => e && e.custom && !mergedExercises.some((x) => x.id === e.id)).forEach((e) => mergedExercises.push(e));
+        saved.filter((e) => e.custom && e.id && !mergedExercises.some((x) => x.id === e.id)).forEach((e) => mergedExercises.push(e));
         return mergedExercises;
       })(),
       schedule: { ...base.schedule },
-      workouts: Array.isArray(raw.workouts) ? raw.workouts : [],
-      weights: Array.isArray(raw.weights) ? raw.weights : [],
+      workouts: Array.isArray(raw.workouts) ? raw.workouts.filter((row) => row && typeof row === 'object' && !Array.isArray(row)) : [],
+      weights: Array.isArray(raw.weights) ? raw.weights.filter((row) => row && typeof row === 'object' && !Array.isArray(row)) : [],
       healthLogs: raw.healthLogs && typeof raw.healthLogs === 'object' && !Array.isArray(raw.healthLogs)
-        ? raw.healthLogs
+        ? Object.fromEntries(Object.entries(raw.healthLogs).filter(([, value]) => value && typeof value === 'object' && !Array.isArray(value)).map(([date, value]) => [date, {
+          water: value.water === null || value.water === undefined || Number.isFinite(Number(value.water)) ? (value.water === undefined ? null : value.water) : null,
+          sleep: value.sleep === null || value.sleep === undefined || Number.isFinite(Number(value.sleep)) ? (value.sleep === undefined ? null : value.sleep) : null,
+          steps: value.steps === null || value.steps === undefined || Number.isFinite(Number(value.steps)) ? (value.steps === undefined ? null : value.steps) : null
+        }]))
         : {},
       workoutChecklists: raw.workoutChecklists && typeof raw.workoutChecklists === 'object' && !Array.isArray(raw.workoutChecklists)
-        ? raw.workoutChecklists
+        ? Object.fromEntries(Object.entries(raw.workoutChecklists).filter(([, value]) => value && typeof value === 'object' && !Array.isArray(value)).map(([date, value]) => [date, {
+          ...value,
+          completed: Array.isArray(value.completed) ? value.completed.filter((id) => typeof id === 'string') : []
+        }]))
         : {},
       workoutOverrides: raw.workoutOverrides && typeof raw.workoutOverrides === 'object' && !Array.isArray(raw.workoutOverrides)
-        ? raw.workoutOverrides
+        ? Object.fromEntries(Object.entries(raw.workoutOverrides).filter(([, value]) => value && typeof value === 'object' && !Array.isArray(value)).map(([date, value]) => [date, {
+          ...value,
+          exercises: Array.isArray(value.exercises) ? value.exercises.filter((row) => row && typeof row === 'object' && !Array.isArray(row)) : []
+        }]))
         : {},
-      photos: Array.isArray(raw.photos) ? raw.photos : []
+      photos: Array.isArray(raw.photos) ? raw.photos.filter((row) => row && typeof row === 'object' && !Array.isArray(row)) : []
     };
 
-    if (raw.schedule && typeof raw.schedule === 'object') {
+    if (raw.schedule && typeof raw.schedule === 'object' && !Array.isArray(raw.schedule)) {
       WEEKDAYS.forEach((w) => {
         const key = String(w.id);
-        if (raw.schedule[key] && typeof raw.schedule[key] === 'object') {
+        if (raw.schedule[key] && typeof raw.schedule[key] === 'object' && !Array.isArray(raw.schedule[key])) {
           merged.schedule[key] = {
             title: String(raw.schedule[key].title || ''),
-            exercises: Array.isArray(raw.schedule[key].exercises) ? raw.schedule[key].exercises : []
+            exercises: Array.isArray(raw.schedule[key].exercises) ? raw.schedule[key].exercises.filter((row) => row && typeof row === 'object' && !Array.isArray(row)) : []
           };
         }
       });
@@ -419,7 +446,9 @@
       });
     });
     Object.entries(merged.workoutOverrides).forEach(([date, plan]) => {
+      if (!plan || typeof plan !== 'object' || Array.isArray(plan)) { delete merged.workoutOverrides[date]; return; }
       if (!Array.isArray(plan.exercises)) plan.exercises = [];
+      else plan.exercises = plan.exercises.filter((row) => row && typeof row === 'object' && !Array.isArray(row));
       plan.exercises.forEach((exercise, index) => {
         if (!exercise.scheduleId) exercise.scheduleId = 'legacy_override_' + date + '_' + index;
       });
@@ -444,7 +473,7 @@
     });
 
     // Every weight row needs its own stable identity for precise editing/deletion.
-    merged.weights = merged.weights.map((entry, index) => ({
+    merged.weights = merged.weights.filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry)).map((entry, index) => ({
       ...entry,
       id: entry.id || ('legacy_weight_' + (entry.date || 'undated') + '_' + index)
     }));
@@ -464,6 +493,112 @@
 
   let state = createDefaultState();
   let storageAvailable = true;
+  let recoveryRawText = null;
+  let recoveryPending = false;
+  let recoveryExported = false;
+  let recoveryIssues = [];
+
+  function inspectStoredData(raw) {
+    const issues = [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return ['Stored data is not a JSON object.'];
+    const objectFields = ['profile', 'targets', 'schedule', 'healthLogs', 'workoutChecklists', 'workoutOverrides'];
+    objectFields.forEach((key) => {
+      if (raw[key] !== undefined && (!raw[key] || typeof raw[key] !== 'object' || Array.isArray(raw[key]))) {
+        issues.push('Invalid ' + key + ' structure.');
+      }
+    });
+    ['exercises', 'workouts', 'weights', 'photos'].forEach((key) => {
+      if (raw[key] !== undefined && !Array.isArray(raw[key])) issues.push('Invalid ' + key + ' collection.');
+      else if (Array.isArray(raw[key]) && raw[key].some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+        issues.push('Some ' + key + ' records are malformed.');
+      }
+      if (key === 'exercises' && Array.isArray(raw[key]) &&
+        raw[key].some((row) => row && typeof row === 'object' && !Array.isArray(row) &&
+          (typeof row.id !== 'string' || !row.id || typeof row.name !== 'string' || !row.name.trim()))) {
+        issues.push('Some exercise records are missing an identifier or name; recoverable entries receive temporary identifiers.');
+      }
+    });
+    if (raw.schedule && typeof raw.schedule === 'object' && !Array.isArray(raw.schedule)) {
+      Object.entries(raw.schedule).forEach(([day, plan]) => {
+        if (plan && (typeof plan !== 'object' || Array.isArray(plan) || (plan.exercises !== undefined && !Array.isArray(plan.exercises)))) {
+          issues.push('Invalid schedule entry for day ' + day + '.');
+        } else if (plan && Array.isArray(plan.exercises) && plan.exercises.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+          issues.push('Some scheduled exercises are malformed.');
+        }
+      });
+    }
+    ['workoutOverrides'].forEach((key) => {
+      if (!raw[key] || typeof raw[key] !== 'object' || Array.isArray(raw[key])) return;
+      Object.entries(raw[key]).forEach(([date, plan]) => {
+        if (!plan || typeof plan !== 'object' || Array.isArray(plan) || (plan.exercises !== undefined && !Array.isArray(plan.exercises))) {
+          issues.push('Invalid date-specific plan for ' + date + '.');
+        } else if (Array.isArray(plan.exercises) && plan.exercises.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+          issues.push('Some date-specific exercises are malformed.');
+        }
+      });
+    });
+    ['healthLogs', 'workoutChecklists'].forEach((key) => {
+      const records = raw[key];
+      if (!records || typeof records !== 'object' || Array.isArray(records)) return;
+      Object.entries(records).forEach(([date, value]) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) issues.push('Malformed ' + key + ' entry for ' + date + '.');
+      });
+    });
+    return Array.from(new Set(issues));
+  }
+
+  function updateRecoveryPanel() {
+    const panel = document.getElementById('storage-recovery-panel');
+    const summary = document.getElementById('storage-recovery-summary');
+    const exportButton = document.getElementById('btn-export-recovery-raw');
+    const confirmButton = document.getElementById('btn-confirm-storage-recovery');
+    if (!panel || !summary || !exportButton || !confirmButton) return;
+    panel.classList.toggle('hidden', !recoveryPending);
+    summary.textContent = recoveryPending
+      ? 'GymLog detected damaged or malformed saved data. The original stored data has been preserved. Export it before choosing to save the recovered records.' +
+        (recoveryIssues.length ? ' Details: ' + recoveryIssues.join(' ') : '')
+      : '';
+    confirmButton.disabled = !recoveryExported;
+  }
+
+  function exportRawRecoveryData() {
+    if (!recoveryRawText) return;
+    try {
+      const isJson = (() => { try { JSON.parse(recoveryRawText); return true; } catch (err) { return false; } })();
+      const blob = new Blob([recoveryRawText], { type: isJson ? 'application/json' : 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'gymlog-recovery-raw-' + getTodayISO() + (isJson ? '.json' : '.txt');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      recoveryExported = true;
+      updateRecoveryPanel();
+      setBackupFeedback('Original stored data exported. You can now save the recovered records if you wish.', false);
+    } catch (err) {
+      setBackupFeedback('Could not export the original stored data.', true);
+      showToast('Raw data export failed.', true);
+    }
+  }
+
+  function confirmStorageRecovery() {
+    if (!recoveryPending || !recoveryExported) return;
+    recoveryPending = false;
+    const result = saveState();
+    if (!result.ok) {
+      recoveryPending = true;
+      updateRecoveryPanel();
+      return;
+    }
+    recoveryRawText = null;
+    recoveryIssues = [];
+    recoveryExported = false;
+    updateRecoveryPanel();
+    setBackupFeedback('Recovered records saved successfully.', false);
+    showToast('Recovered data saved.');
+  }
 
   const uiState = {
     activeSection: 'home',
@@ -489,11 +624,30 @@
   };
 
   async function loadState() {
+    let saved = null;
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
+      saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved);
-        state = migrateAndNormalizeData(parsed);
+        recoveryRawText = saved;
+        let parsed = null;
+        try {
+          parsed = JSON.parse(saved);
+        } catch (parseError) {
+          recoveryPending = true;
+          recoveryIssues = ['Saved data contains invalid JSON and cannot be parsed automatically.'];
+          state = createDefaultState();
+        }
+        if (parsed) {
+          recoveryIssues = inspectStoredData(parsed);
+          recoveryPending = recoveryIssues.length > 0;
+          try {
+            state = migrateAndNormalizeData(parsed);
+          } catch (migrationError) {
+            recoveryPending = true;
+            recoveryIssues.push('Some records could not be normalized; recoverable records were retained where possible.');
+            state = createDefaultState();
+          }
+        }
       } else {
         state = createDefaultState();
         const savedTheme = window.localStorage.getItem(THEME_KEY);
@@ -501,17 +655,35 @@
       }
     } catch (err) {
       storageAvailable = false;
+      recoveryPending = Boolean(saved);
+      if (saved) recoveryRawText = saved;
       state = createDefaultState();
     }
+    const photoCountBefore = (state.photos || []).length;
+    const exerciseImagesBefore = (state.exercises || []).filter((exercise) => exercise.demoPhoto).length;
     const safeImages = await sanitizeImageRecords(state, false);
     state = safeImages.data;
+    const exerciseImagesAfter = (state.exercises || []).filter((exercise) => exercise.demoPhoto).length;
+    if (state.photos.length !== photoCountBefore || exerciseImagesAfter !== exerciseImagesBefore) {
+      recoveryPending = true;
+      recoveryIssues.push('Unsupported or damaged image records were excluded from the active data; the original data remains available for export.');
+    }
+    if (recoveryPending && !recoveryRawText) {
+      try { recoveryRawText = window.localStorage.getItem(STORAGE_KEY); } catch (err) { recoveryRawText = null; }
+    }
     applyTheme(state.profile.theme, false);
+    updateRecoveryPanel();
+    if (recoveryPending) showToast('GymLog found damaged saved data. Export the original data from Profile → Local Data & Backup before saving recovered records.', true);
   }
 
   let suppressNextSuccessToast = false;
   let memoryOnlyNoticeShown = false;
 
   function saveState(candidateState = state) {
+    if (recoveryPending) {
+      showToast('Export the original stored data before saving recovered records.', true);
+      return { ok: false, persistent: false, recoveryPending: true };
+    }
     if (!storageAvailable) {
       if (!memoryOnlyNoticeShown) {
         showToast('Browser storage is unavailable. Changes are temporary in this session; export a backup before leaving.', true);
@@ -2767,6 +2939,8 @@
       if (result.ok) showToast('Daily targets saved.');
     });
 
+    document.getElementById('btn-export-recovery-raw').addEventListener('click', exportRawRecoveryData);
+    document.getElementById('btn-confirm-storage-recovery').addEventListener('click', confirmStorageRecovery);
     document.getElementById('btn-export-json').addEventListener('click', exportBackupJSON);
     document.getElementById('import-json-input').addEventListener('change', handleImportFileSelected);
     document.getElementById('btn-reset-data').addEventListener('click', () => {
