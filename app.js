@@ -508,20 +508,43 @@
     applyTheme(state.profile.theme, false);
   }
 
-  function saveState() {
-    if (!storageAvailable) return { ok: true, inMemoryOnly: true };
-    try {
-      const serialized = JSON.stringify(state);
-      window.localStorage.setItem(STORAGE_KEY, serialized);
-      window.localStorage.setItem(THEME_KEY, state.profile.theme);
-      return { ok: true };
-    } catch (err) {
-      if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
-        showToast('Browser storage limit reached. Export a backup or remove older photos.', true);
-        return { ok: false, quotaExceeded: true };
+  let suppressNextSuccessToast = false;
+  let memoryOnlyNoticeShown = false;
+
+  function saveState(candidateState = state) {
+    if (!storageAvailable) {
+      if (!memoryOnlyNoticeShown) {
+        showToast('Browser storage is unavailable. Changes are temporary in this session; export a backup before leaving.', true);
+        memoryOnlyNoticeShown = true;
+        suppressNextSuccessToast = true;
+        window.setTimeout(() => { suppressNextSuccessToast = false; }, 0);
       }
-      showToast('Could not save data to local storage.', true);
-      return { ok: false, error: err };
+      return { ok: false, persistent: false, inMemoryOnly: true };
+    }
+    let previousTheme = null;
+    try {
+      previousTheme = window.localStorage.getItem(THEME_KEY);
+      window.localStorage.setItem(THEME_KEY, candidateState.profile.theme);
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(candidateState));
+      return { ok: true, persistent: true };
+    } catch (err) {
+      try {
+        if (previousTheme === null) window.localStorage.removeItem(THEME_KEY);
+        else window.localStorage.setItem(THEME_KEY, previousTheme);
+      } catch (rollbackError) {
+        storageAvailable = false;
+      }
+      if (err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)) {
+        showToast('Browser storage quota exceeded. Changes are temporary; export a backup or remove older photos before retrying.', true);
+      } else {
+        if (err && err.name === 'SecurityError') storageAvailable = false;
+        showToast(storageAvailable
+          ? 'Could not save data to local storage. Changes are temporary until saving works again.'
+          : 'Browser storage is unavailable. Changes are temporary in this session; export a backup before leaving.', true);
+      }
+      suppressNextSuccessToast = true;
+      window.setTimeout(() => { suppressNextSuccessToast = false; }, 0);
+      return { ok: false, persistent: false, quotaExceeded: Boolean(err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)), inMemoryOnly: !storageAvailable, error: err };
     }
   }
 
@@ -546,6 +569,10 @@
   let modalDirty = false;
 
   function showToast(message, isError = false) {
+    if (!isError && suppressNextSuccessToast) {
+      suppressNextSuccessToast = false;
+      return;
+    }
     const container = document.getElementById('toast-container');
     if (!container) return;
     const el = document.createElement('div');
@@ -643,6 +670,7 @@
   // -------------------- Theme & Navigation --------------------
 
   function applyTheme(theme, persist = true) {
+    const previousTheme = state.profile.theme || 'light';
     const valid = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', valid);
     const themeColor = document.querySelector('meta[name="theme-color"]');
@@ -660,8 +688,13 @@
     if (profileThemeSelect) profileThemeSelect.value = valid;
 
     if (persist) {
-      saveState();
+      const result = saveState();
+      if (!result.ok) {
+        state.profile.theme = previousTheme;
+        applyTheme(previousTheme, false);
+      }
       renderActiveSection();
+      return result;
     }
   }
 
@@ -1050,7 +1083,7 @@
         if (!exercise.scheduleId) { exercise.scheduleId = generateId("planex"); changed = true; }
       });
     });
-    if (changed) saveState();
+    if (changed) { const result = saveState(); if (!result.ok) return; }
   }
 
   function getWorkoutPlanForDate(dateISO) {
@@ -1168,8 +1201,9 @@
         const nextCompleted = Array.from(completedIds);
         const allDone = plan.exercises.every((exercise) => completedIds.has(String(exercise.scheduleId)));
         state.workoutChecklists[dateISO] = { ...current, completed: nextCompleted, touched: true, status: allDone ? "completed" : "in_progress", updatedAt: new Date().toISOString() };
-        saveState();
+        const result = saveState();
         renderHome();
+        if (!result.ok) return;
       });
     });
     document.getElementById("home-open-schedule").addEventListener("click", () => navigateTo("workouts", "workouts-today"));
@@ -1367,7 +1401,8 @@
             state.weights.push({ id: generateId('wt'), date, weight, unit, heightCm: heightCm !== null ? heightCm : state.profile.heightCm });
           }
           if (heightCm !== null && !state.profile.heightCm) state.profile.heightCm = heightCm;
-          saveState();
+          const result = saveState();
+          if (!result.ok) return;
           closeModal(true);
           renderActiveSection();
           showToast('Body weight saved.');
@@ -1429,7 +1464,8 @@
           const log = ensureHealthLog(date);
           log[type] = storedValue;
           if (log.water === null && log.sleep === null && log.steps === null) delete state.healthLogs[date];
-          saveState();
+          const result = saveState();
+          if (!result.ok) return;
           closeModal(true);
           renderActiveSection();
           showToast(`${meta.title.replace('Log ', '')} saved.`);
@@ -1497,14 +1533,21 @@
       const nextSet = new Set(next);
       const allDone = plan.exercises.every((ex) => nextSet.has(String(ex.scheduleId)));
       state.workoutChecklists[dateISO] = { ...current, completed: next, touched: true, status: allDone ? 'completed' : 'in_progress', updatedAt: new Date().toISOString() };
-      saveState(); renderWorkoutDay(dateISO); renderWeekdayComparison();
+      const result = saveState();
+      renderWorkoutDay(dateISO);
+      renderWeekdayComparison();
+      if (!result.ok) return;
     }));
     const edit = document.getElementById('workout-edit-date');
     if (edit) edit.addEventListener('click', () => openDateWorkoutEditor(dateISO));
     const clear = document.getElementById('workout-clear-override');
     if (clear) clear.addEventListener('click', () => {
       confirmAction({ title: 'Remove date override', message: 'Restore the repeating weekday plan for this date? Your saved checklist will remain unchanged.', confirmLabel: 'Restore weekly plan', onConfirm: () => {
-        delete state.workoutOverrides[dateISO]; saveState(); renderWorkoutDay(dateISO); renderWorkoutSchedule(); renderHome();
+        const previousOverride = state.workoutOverrides[dateISO];
+        delete state.workoutOverrides[dateISO];
+        const result = saveState();
+        if (!result.ok) { if (previousOverride) state.workoutOverrides[dateISO] = previousOverride; return; }
+        renderWorkoutDay(dateISO); renderWorkoutSchedule(); renderHome();
       }});
     });
     const missed = document.getElementById('workout-mark-missed');
@@ -1512,7 +1555,7 @@
       captureWorkoutPlanSnapshot(dateISO, plan);
       const current = state.workoutChecklists[dateISO] || { completed: [], touched: false };
       state.workoutChecklists[dateISO] = { ...current, touched: true, status: current.status === 'missed' ? 'in_progress' : 'missed', updatedAt: new Date().toISOString() };
-      saveState(); renderWorkoutDay(dateISO); renderWeekdayComparison();
+      const result = saveState(); renderWorkoutDay(dateISO); renderWeekdayComparison(); if (!result.ok) return;
     });
   }
 
@@ -1604,9 +1647,16 @@
           const plan = type.value === 'rest'
             ? { type: 'rest', title: '', exercises: [] }
             : { type: 'custom', title: body.querySelector('#sched-title-input').value.trim(), exercises: list };
+          const previousPlan = isDate ? state.workoutOverrides[dateISO] : state.schedule[key];
           if (isDate) state.workoutOverrides[dateISO] = plan;
           else state.schedule[key] = { title: plan.title, exercises: plan.exercises };
-          saveState();
+          const result = saveState();
+          if (!result.ok) {
+            if (isDate) { if (previousPlan) state.workoutOverrides[dateISO] = previousPlan; else delete state.workoutOverrides[dateISO]; }
+            else if (previousPlan) state.schedule[key] = previousPlan;
+            else delete state.schedule[key];
+            return;
+          }
           closeModal(true);
           if (isDate) renderWorkoutDay(dateISO); else renderWorkoutSchedule();
           renderHome();
@@ -1712,7 +1762,8 @@
               title: document.getElementById('sched-title-input').value.trim(),
               exercises: workingList
             };
-            saveState();
+            const result = saveState();
+            if (!result.ok) return;
             closeModal(true);
             renderWorkoutSchedule();
             showToast(`${getWeekdayName(key)} schedule saved.`);
@@ -1778,7 +1829,7 @@
       if (exercise && exercise.demoPhoto) img.src = exercise.demoPhoto;
     });
     container.querySelectorAll('[data-ex-open]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exOpen);if(ex)openExerciseDetail(ex);}));
-    container.querySelectorAll('[data-ex-fav]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exFav);if(!ex)return;ex.favorite=!ex.favorite;saveState();renderExerciseLibrary();}));
+    container.querySelectorAll('[data-ex-fav]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exFav);if(!ex)return;const previous=ex.favorite;ex.favorite=!ex.favorite;const result=saveState();if(!result.ok)ex.favorite=previous;renderExerciseLibrary();}));
   }
   function openExerciseDetail(ex) {
     const photo = ex.demoPhoto
@@ -1788,22 +1839,22 @@
     const mistakes=Array.isArray(ex.commonMistakes)&&ex.commonMistakes.length?ex.commonMistakes:['Using momentum','Losing control of the movement','Using a load that is too heavy'];
     const safety=Array.isArray(ex.safetyTips)&&ex.safetyTips.length?ex.safetyTips:['Start with a manageable load','Use a pain-free range of motion','Stop if you feel sharp pain'];
     openModal({title:ex.name,bodyHtml:photo+'<div class="exercise-detail-meta"><span>'+esc(ex.equipment||'Equipment not specified')+'</span><span>'+esc(ex.muscleGroup||'Uncategorised')+'</span></div>'+(ex.description?'<p>'+esc(ex.description)+'</p>':'')+'<h3>How to perform</h3><ol class="exercise-guide-list">'+steps.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ol><h3>Common mistakes</h3><ul class="exercise-guide-list">'+mistakes.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ul><h3>Safety tips</h3><ul class="exercise-guide-list">'+safety.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ul>'+(ex.custom?'<div class="exercise-detail-actions"><button type="button" class="btn btn-secondary" id="exercise-edit-detail">Edit exercise</button><button type="button" class="btn btn-ghost" id="exercise-delete-detail">Delete</button></div>':''),
-      footerButtons:[{label:ex.favorite?'★ Favourited':'☆ Add to favourites',className:'btn-secondary',onClick:()=>{ex.favorite=!ex.favorite;saveState();closeModal(true);renderExerciseLibrary();}},{label:'Add to schedule',className:'btn-primary',onClick:()=>{closeModal();openAddExerciseToSchedule(ex);}}],
+      footerButtons:[{label:ex.favorite?'★ Favourited':'☆ Add to favourites',className:'btn-secondary',onClick:()=>{const previous=ex.favorite;ex.favorite=!ex.favorite;const result=saveState();if(!result.ok){ex.favorite=previous;return;}closeModal(true);renderExerciseLibrary();}},{label:'Add to schedule',className:'btn-primary',onClick:()=>{closeModal();openAddExerciseToSchedule(ex);}}],
       onOpen:(body)=>{const slot=body.querySelector('#exercise-detail-photo-slot');if(slot){const img=document.createElement('img');img.className='exercise-detail-photo';img.alt=ex.name+' demonstration';img.src=ex.demoPhoto;slot.replaceWith(img);}const edit=body.querySelector('#exercise-edit-detail');if(edit)edit.addEventListener('click',()=>{closeModal();openCustomExerciseModal(ex);});const del=body.querySelector('#exercise-delete-detail');if(del)del.addEventListener('click',()=>{closeModal();deleteCustomExercise(ex);});}
     });
   }
   function openAddExerciseToSchedule(ex) {
     openModal({title:'Add to weekly schedule',bodyHtml:'<div class="form-stack"><div class="form-group"><label for="library-add-day">Weekday</label><select id="library-add-day">'+WEEKDAYS.map((d)=>'<option value="'+d.id+'">'+d.name+'</option>').join('')+'</select></div><div class="form-row-2"><div class="form-group"><label for="library-add-sets">Sets</label><input id="library-add-sets" type="number" min="1" max="20" value="3"></div><div class="form-group"><label for="library-add-reps">Reps</label><input id="library-add-reps" type="number" min="1" max="100" value="10"></div></div></div>',
-      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:'Add exercise',className:'btn-primary',onClick:()=>{const day=document.getElementById('library-add-day').value,sets=Number(document.getElementById('library-add-sets').value),reps=Number(document.getElementById('library-add-reps').value);if(!Number.isInteger(sets)||sets<1||sets>20||!Number.isInteger(reps)||reps<1||reps>100){showToast('Enter valid sets and reps.',true);return;}const plan=state.schedule[day]||(state.schedule[day]={title:'',exercises:[]});plan.exercises.push({scheduleId:generateId('planex'),exerciseId:ex.id,name:ex.name,equipment:ex.equipment||'',defaultSets:sets,defaultReps:reps});saveState();closeModal(true);renderWorkoutSchedule();renderHome();showToast(ex.name+' added to '+getWeekdayName(day)+'.');}}]});
+      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:'Add exercise',className:'btn-primary',onClick:()=>{const day=document.getElementById('library-add-day').value,sets=Number(document.getElementById('library-add-sets').value),reps=Number(document.getElementById('library-add-reps').value);if(!Number.isInteger(sets)||sets<1||sets>20||!Number.isInteger(reps)||reps<1||reps>100){showToast('Enter valid sets and reps.',true);return;}const plan=state.schedule[day]||(state.schedule[day]={title:'',exercises:[]});const entry={scheduleId:generateId('planex'),exerciseId:ex.id,name:ex.name,equipment:ex.equipment||'',defaultSets:sets,defaultReps:reps};plan.exercises.push(entry);const result=saveState();if(!result.ok){plan.exercises.pop();return;}closeModal(true);renderWorkoutSchedule();renderHome();showToast(ex.name+' added to '+getWeekdayName(day)+'.');}}]});
   }
   function deleteCustomExercise(ex) {
     if(!ex||!ex.custom)return;
-    confirmAction({title:'Delete custom exercise',message:'Delete "'+esc(ex.name)+'" from the library and remove it from all weekly and date-specific schedules? Existing workout history is preserved.',confirmLabel:'Delete exercise',danger:true,onConfirm:()=>{state.exercises=state.exercises.filter((x)=>x.id!==ex.id);[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>{p.exercises=(p.exercises||[]).filter((x)=>x.exerciseId!==ex.id&&x.name!==ex.name);}));saveState();renderWorkouts();renderHome();showToast('Custom exercise deleted from the library and schedules.');}});
+    confirmAction({title:'Delete custom exercise',message:'Delete "'+esc(ex.name)+'" from the library and remove it from all weekly and date-specific schedules? Existing workout history is preserved.',confirmLabel:'Delete exercise',danger:true,onConfirm:()=>{const previousExercises=state.exercises;const previousSchedule=JSON.parse(JSON.stringify(state.schedule));const previousOverrides=JSON.parse(JSON.stringify(state.workoutOverrides));state.exercises=state.exercises.filter((x)=>x.id!==ex.id);[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>{p.exercises=(p.exercises||[]).filter((x)=>x.exerciseId!==ex.id&&x.name!==ex.name);}));const result=saveState();if(!result.ok){state.exercises=previousExercises;state.schedule=previousSchedule;state.workoutOverrides=previousOverrides;return;}renderWorkouts();renderHome();showToast('Custom exercise deleted from the library and schedules.');}});
   }
   function openCustomExerciseModal(existing=null) {
     let pendingPhoto=existing?(existing.demoPhoto||''):'';
     openModal({title:existing?'Edit custom exercise':'Add custom exercise',bodyHtml:'<form class="form-stack" onsubmit="return false"><div class="form-group"><label for="ce-name">Exercise name *</label><input type="text" id="ce-name" value="'+esc(existing?existing.name:'')+'" placeholder="e.g. Bulgarian Split Squat" required></div><div class="form-group"><label for="ce-muscle">Muscle group *</label><select id="ce-muscle" required><option value="">Choose muscle group</option>'+MUSCLE_GROUPS.map((g)=>'<option value="'+esc(g)+'" '+(existing&&existing.muscleGroup===g?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-eq">Equipment (optional)</label><select id="ce-eq"><option value="">Not specified</option>'+EQUIPMENT_TYPES.map((t)=>'<option value="'+esc(t)+'" '+(existing&&existing.equipment===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-instructions">Instructions (optional, one step per line)</label><textarea id="ce-instructions" rows="4">'+esc((existing&&existing.instructions||[]).join('\n'))+'</textarea></div><div class="form-group"><label for="ce-photo">Demonstration photo (optional)</label><input type="file" id="ce-photo" accept="image/jpeg,image/png,image/webp,image/gif"><div id="ce-photo-preview" class="custom-photo-preview">No photo selected</div><button type="button" id="ce-photo-remove" class="btn btn-ghost btn-sm">Remove photo</button></div></form>',
-      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split(/\r?\n/).map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});saveState();closeModal(true);renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');const showPreview=()=>{preview.textContent='';if(!pendingPhoto){preview.textContent='No photo selected';return;}const img=document.createElement('img');img.alt='Exercise photo preview';img.src=pendingPhoto;preview.appendChild(img);};showPreview();body.querySelector('#ce-photo').addEventListener('change',async(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;try{pendingPhoto=await compressImageFile(file,720,0.72);showPreview();}catch(err){showToast(err.message||'Choose a valid image file.',true);}});body.querySelector('#ce-photo-remove').setAttribute('data-modal-dirty','true');body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';showPreview();});}
+      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split(/\r?\n/).map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});const result=saveState();if(!result.ok)return;closeModal(true);renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');const showPreview=()=>{preview.textContent='';if(!pendingPhoto){preview.textContent='No photo selected';return;}const img=document.createElement('img');img.alt='Exercise photo preview';img.src=pendingPhoto;preview.appendChild(img);};showPreview();body.querySelector('#ce-photo').addEventListener('change',async(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;try{pendingPhoto=await compressImageFile(file,720,0.72);showPreview();}catch(err){showToast(err.message||'Choose a valid image file.',true);}});body.querySelector('#ce-photo-remove').setAttribute('data-modal-dirty','true');body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';showPreview();});}
     });
   }
 
@@ -2068,7 +2119,9 @@
             state.healthLogs[date][key]=null;
             if(['water','sleep','steps'].every(k=>state.healthLogs[date][k]===null||state.healthLogs[date][k]===undefined))delete state.healthLogs[date];
           }
-          saveState();renderProgress();showToast(config.label+' record deleted.');
+          const result = saveState();
+          renderProgress();
+          if (result.ok) showToast(config.label+' record deleted.');
         }
       });
     }));
@@ -2233,10 +2286,12 @@
           confirmLabel: 'Delete',
           danger: true,
           onConfirm: () => {
+            const previousPhotos = state.photos;
             state.photos = state.photos.filter((x) => x.id !== p.id);
-            saveState();
+            const result = saveState();
+            if (!result.ok) state.photos = previousPhotos;
             renderPhotoJournalTab();
-            showToast('Photo deleted.');
+            if (result.ok) showToast('Photo deleted.');
           }
         });
       });
@@ -2541,7 +2596,8 @@
 
     // Theme toggle
     document.getElementById('theme-toggle-btn').addEventListener('click', () => {
-      applyTheme(state.profile.theme === 'dark' ? 'light' : 'dark', true);
+      const result = applyTheme(state.profile.theme === 'dark' ? 'light' : 'dark', true);
+      if (!result || !result.ok) return;
     });
 
     // Modal close
@@ -2681,12 +2737,14 @@
       state.profile.heightCm = heightCm;
       state.profile.weightUnit = document.getElementById('profile-weight-unit').value;
       state.profile.waterUnit = document.getElementById('profile-water-unit').value;
+      const previousTheme = state.profile.theme || 'light';
       const newTheme = document.getElementById('profile-theme').value;
       applyTheme(newTheme, false);
-      saveState();
+      const result = saveState();
+      if (!result.ok) applyTheme(previousTheme, false);
       renderProfile();
       renderHeaderGreeting();
-      showToast('Profile settings saved.');
+      if (result.ok) showToast('Profile settings saved.');
     });
 
     document.getElementById('profile-targets-form').addEventListener('submit', (e) => {
@@ -2694,9 +2752,9 @@
       state.targets.water = Math.max(1, parseOptionalNumber(document.getElementById('target-water').value) || 2500);
       state.targets.sleep = Math.min(24, Math.max(0.5, parseOptionalNumber(document.getElementById('target-sleep').value) || 7));
       state.targets.steps = Math.max(1, parseOptionalNumber(document.getElementById('target-steps').value) || 7000);
-      saveState();
+      const result = saveState();
       renderProfile();
-      showToast('Daily targets saved.');
+      if (result.ok) showToast('Daily targets saved.');
     });
 
     document.getElementById('btn-export-json').addEventListener('click', exportBackupJSON);
@@ -2711,9 +2769,9 @@
           const currentTheme = state.profile.theme;
           state = createDefaultState();
           state.profile.theme = currentTheme;
-          saveState();
+          const result = saveState();
           renderActiveSection();
-          showToast('All local data cleared.');
+          if (result.ok) showToast('All local data cleared.');
         }
       });
     });
