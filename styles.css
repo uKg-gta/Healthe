@@ -4,6 +4,7 @@
    ========================================================================== */
 
 :root {
+  color-scheme: light;
   --bg: #f6f7f5;
   --surface: #ffffff;
   --surface-subtle: #eff2ee;
@@ -19,6 +20,7 @@
   --accent-hover: #14492e;
   --accent-soft: #e6f1eb;
   --accent-text: #ffffff;
+  --focus-ring: #1b5e3c;
 
   --series-2: #2f6b8a;
   --series-3: #b07a28;
@@ -53,6 +55,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #101412;
   --surface: #171d1a;
   --surface-subtle: #1f2723;
@@ -68,6 +71,7 @@
   --accent-hover: #4db07c;
   --accent-soft: #1b3126;
   --accent-text: #0c1711;
+  --focus-ring: #6fcf9b;
 
   --series-2: #5aa3c8;
   --series-3: #d8a24a;
@@ -647,9 +651,20 @@ button {
   font-size: var(--fs-sm);
 }
 
-input:focus, select:focus, textarea:focus {
-  outline: 2px solid var(--accent-soft);
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
   border-color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.file-input-label:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 input:disabled, select:disabled {
@@ -1330,7 +1345,8 @@ input:disabled, select:disabled {
 .home-combined-chart { height:220px; }
 .home-metrics-grid { display:grid; grid-template-columns:1fr; gap:12px; }
 .home-metric-card { display:block; width:100%; color:var(--text); text-align:left; cursor:pointer; transition:border-color .15s,transform .15s; }
-.home-metric-card:hover,.home-metric-card:focus-visible { border-color:var(--accent); outline:none; }
+.home-metric-card:hover { border-color:var(--accent); }
+.home-metric-card:focus-visible { border-color:var(--accent); outline:2px solid var(--focus-ring); outline-offset:2px; }
 .home-metric-card .card-header { margin-bottom:10px; }
 .home-card-arrow { color:var(--text-muted); font-size: var(--fs-base); }
 .home-trends-detail .chart-container { height:230px; }
@@ -1472,7 +1488,7 @@ button.calendar-day{cursor:pointer}
 .chart-legend { gap: 12px; margin-bottom: 8px; }
 .chart-legend > span { display: inline-flex; align-items: center; gap: 5px; }
 .chart-legend .legend-dot { width: 7px; height: 7px; margin: 0; }
-.chart-hit { outline: none; }
+.chart-hit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 /* Full-page progress photo comparison */
 .photo-compare-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding-top: 2px; }
