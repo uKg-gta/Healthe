@@ -1461,9 +1461,10 @@
         : Math.abs(delta) < 0.05 ? 'The first and last readings are unchanged.'
         : 'The trend ' + (delta > 0 ? 'increased' : 'decreased') + ' by ' + Math.abs(delta) + ' ' + (item.unit || '') + ' from first to last reading.';
       const missing = Math.max(0, Math.max(labels.length, item.values.length) - points.length);
-      const coverage = missing ? points.length + ' of ' + Math.max(labels.length, item.values.length) + ' plotted dates have values; ' + missing + ' are missing.'
+      const missingDescription = missing === 1 ? '1 date is missing.' : missing + ' dates are missing.';
+      const coverage = missing ? points.length + ' of ' + Math.max(labels.length, item.values.length) + ' plotted dates have values; ' + missingDescription
         : points.length + ' plotted values are available.';
-      return item.name + ': ' + coverage + ' First ' + roundNum(first.value, 1) + ' ' + (item.unit || '') + ' on ' + dateFor(first) + '; last ' + roundNum(last.value, 1) + ' ' + (item.unit || '') + ' on ' + dateFor(last) + '. ' + trend + ' Highest ' + roundNum(high.value, 1) + ' on ' + dateFor(high) + '; lowest ' + roundNum(low.value, 1) + ' on ' + dateFor(low) + '.';
+      return item.name + ': ' + coverage + ' First ' + roundNum(first.value, 1) + ' ' + (item.unit || '') + ' on ' + dateFor(first) + '; last ' + roundNum(last.value, 1) + ' ' + (item.unit || '') + ' on ' + dateFor(last) + '. ' + trend + ' Highest ' + roundNum(high.value, 1) + ' ' + (item.unit || '') + ' on ' + dateFor(high) + '; lowest ' + roundNum(low.value, 1) + ' ' + (item.unit || '') + ' on ' + dateFor(low) + '.';
     });
     const chartDescription = description || 'Trend chart for ' + series.map((item) => item.name).join(', ') + '.';
     containerEl.innerHTML = `${legendHtml}<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${esc(chartDescription)}" aria-describedby="${summaryId}">
