@@ -525,6 +525,10 @@
     const backdrop = document.getElementById('modal-backdrop');
     document.getElementById('modal-body').innerHTML = '';
     document.getElementById('modal-footer').innerHTML = '';
+    const titleEl = document.getElementById('modal-title');
+    if (titleEl) titleEl.textContent = '';
+    backdrop.classList.add('hidden');
+    modalDirty = false;
   }
 
   function confirmAction({ title, message, confirmLabel = 'Confirm', danger = false, onConfirm }) {
@@ -3159,7 +3163,7 @@
     });
 
     // Modal close
-    document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+    document.getElementById('modal-close-btn').addEventListener('click', () => closeModal());
     document.getElementById('modal-backdrop').addEventListener('click', (e) => {
       if (e.target.id === 'modal-backdrop') closeModal();
     });
