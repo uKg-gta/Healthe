@@ -2473,6 +2473,12 @@
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    const maxBackupBytes = 25 * 1024 * 1024;
+    if (file.size > maxBackupBytes) {
+      setBackupFeedback('Import rejected: backup files must be 25 MB or smaller.', true);
+      showToast('Backup file is too large to import.', true);
+      return;
+    }
 
     const reader = new FileReader();
     reader.onerror = () => {
@@ -2512,7 +2518,7 @@
         title: 'Confirm Backup Restore',
         bodyHtml: `
           <p class="modal-message">
-            Restoring this backup will replace your current local GymLog data. Review the summary before proceeding:
+            This backup will replace your current local GymLog data only after every record is validated and the new data is saved successfully. If saving fails, your current data and theme will remain unchanged.
           </p>
           <div class="table-wrap">
             <table class="data-table">
@@ -2532,17 +2538,21 @@
             className: 'btn-primary',
             id: 'confirm-import-btn',
             onClick: () => {
+              // Persist the candidate without mutating the live state. saveState rolls
+              // back both localStorage keys if either write fails.
+              const res = saveState(incoming);
+              if (!res.ok) {
+                setBackupFeedback(res.quotaExceeded
+                  ? 'Restore failed: the backup exceeds available browser storage. Your current data was not replaced.'
+                  : 'Restore failed: browser storage is unavailable. Your current data was not replaced.', true);
+                return;
+              }
               state = incoming;
               applyTheme(state.profile.theme, false);
-              const res = saveState();
               closeModal(true);
-              if (res.ok) {
-                renderActiveSection();
-                setBackupFeedback('Backup restored successfully.', false);
-                showToast('Backup restored.');
-              } else {
-                setBackupFeedback('Restore failed: backup exceeds browser storage quota.', true);
-              }
+              renderActiveSection();
+              setBackupFeedback('Backup restored successfully.', false);
+              showToast('Backup restored.');
             }
           }
         ]
