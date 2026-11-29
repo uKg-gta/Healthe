@@ -534,7 +534,7 @@
   function confirmAction({ title, message, confirmLabel = 'Confirm', danger = false, onConfirm }) {
     openModal({
       title,
-      bodyHtml: `<p style="margin:0;font-size:0.9rem;color:var(--text-secondary);">${message}</p>`,
+      bodyHtml: `<p class="modal-message">${message}</p>`,
       footerButtons: [
         { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
         {
@@ -1944,7 +1944,7 @@
             </tbody>
           </table>
         </div>
-        ${w.notes ? `<div class="stat-box"><div class="stat-label">Notes</div><div style="font-size:0.86rem;margin-top:4px;">${esc(w.notes)}</div></div>` : ''}
+        ${w.notes ? `<div class="stat-box"><div class="stat-label">Notes</div><div class="note-text">${esc(w.notes)}</div></div>` : ''}
       `,
       footerButtons: [
         { label: 'Close', className: 'btn-secondary', onClick: closeModal },
@@ -2829,7 +2829,7 @@
         <div class="photo-card">
           <img src="${p.dataUrl}" alt="Progress photo on ${esc(p.date)}" data-photo-view="${esc(p.id)}">
           <div class="photo-card-footer">
-            <strong class="num" style="font-size:0.82rem;">${esc(formatDisplayDate(p.date))}</strong>
+            <strong class="num photo-date">${esc(formatDisplayDate(p.date))}</strong>
             ${p.note ? `<div class="metric-sub">${esc(p.note)}</div>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-photo-del="${esc(p.id)}">Delete</button>
           </div>
@@ -2843,7 +2843,7 @@
           title: `Progress Photo — ${p.date}`,
           bodyHtml: `
             <img src="${p.dataUrl}" alt="Progress photo" style="width:100%;max-height:60vh;object-fit:contain;border-radius:var(--radius-sm);">
-            ${p.note ? `<p style="margin:6px 0 0;font-size:0.88rem;">${esc(p.note)}</p>` : ''}
+            ${p.note ? `<p class="photo-note">${esc(p.note)}</p>` : ''}
           `,
           footerButtons: [{ label: 'Close', className: 'btn-primary', onClick: closeModal }]
         });
@@ -3080,7 +3080,7 @@
       openModal({
         title: 'Confirm Backup Restore',
         bodyHtml: `
-          <p style="margin:0;font-size:0.88rem;color:var(--text-secondary);">
+          <p class="modal-message">
             Restoring this backup will replace your current local GymLog data. Review the summary before proceeding:
           </p>
           <div class="table-wrap">
