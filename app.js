@@ -595,6 +595,10 @@
   function activateSubtab(sectionName, subtabId) {
     const section = document.getElementById(`section-${sectionName}`);
     if (!section) return;
+    if (sectionName === 'progress') {
+      const rangeCard = section.querySelector('.progress-range-card');
+      if (rangeCard) rangeCard.classList.toggle('hidden', subtabId === 'progress-photos');
+    }
     if (sectionName === 'progress' && subtabId !== 'progress-health') {
       uiState.healthDetail = '';
       document.getElementById('progress-health-detail').classList.add('hidden');
