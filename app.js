@@ -887,8 +887,9 @@
     if (!storageAvailable) {
       // Re-probe storage on each later save. A browser privacy setting or
       // temporary storage failure may have been cleared while this tab stayed open.
+      let previousTheme = null;
       try {
-        const previousTheme = window.localStorage.getItem(THEME_KEY);
+        previousTheme = window.localStorage.getItem(THEME_KEY);
         window.localStorage.setItem(THEME_KEY, candidateState.profile.theme);
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(candidateState));
         storageAvailable = true;
@@ -896,6 +897,14 @@
         lastPersistedState = cloneAppState(candidateState);
         return { ok: true, persistent: true, storageRecovered: true };
       } catch (err) {
+        // A recovered store can still fail on the larger data write. Never leave
+        // a new theme key behind when the corresponding data record was not saved.
+        try {
+          if (previousTheme === null) window.localStorage.removeItem(THEME_KEY);
+          else window.localStorage.setItem(THEME_KEY, previousTheme);
+        } catch (rollbackError) {
+          storageAvailable = false;
+        }
         if (!memoryOnlyNoticeShown) {
           showToast('Browser storage is unavailable. Changes are temporary in this session; export a backup before leaving.', true);
           memoryOnlyNoticeShown = true;
