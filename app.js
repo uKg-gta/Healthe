@@ -726,8 +726,12 @@
       maxVal += padding;
     }
 
-    const width = 560, height = 216;
-    const padL = 48, padR = 16, padT = 16, padB = 32;
+    const measuredWidth = containerEl.clientWidth;
+    const measuredHeight = containerEl.clientHeight;
+    const width = measuredWidth > 0 && measuredHeight > 0 ? measuredWidth : 560;
+    const height = measuredWidth > 0 && measuredHeight > 0 ? measuredHeight : 216;
+    const compact = width < 420;
+    const padL = compact ? 42 : 48, padR = compact ? 10 : 16, padT = 18, padB = compact ? 34 : 36;
     const plotW = width - padL - padR, plotH = height - padT - padB;
     const count = Math.max(labels.length, ...series.map((s) => s.values.length), 0);
     const timestamps = dates.map((date) => {
@@ -758,24 +762,26 @@
         ? `${roundNum(value / 1000, 0)}k`
         : `${roundNum(value, Math.abs(maxVal - minVal) < 5 ? 1 : 0)}`;
       gridSvg += `<line x1="${padL}" y1="${y}" x2="${width-padR}" y2="${y}" stroke="var(--border)" stroke-width="1" />
-        <text x="${padL-9}" y="${y+3.5}" text-anchor="end" font-size="10" fill="var(--text-muted)">${formatted}</text>`;
+        <text x="${padL-9}" y="${y+3.5}" text-anchor="end" font-size="11" fill="var(--text-muted)">${formatted}</text>`;
     }
 
     let targetSvg = '';
     if (targetValue !== null && Number.isFinite(Number(targetValue))) {
       const ty = yPos(Number(targetValue));
       targetSvg = `<line x1="${padL}" y1="${ty}" x2="${width-padR}" y2="${ty}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="3 5" opacity=".65" />
-        <text x="${width-padR}" y="${ty-5}" text-anchor="end" font-size="9" fill="var(--text-muted)">Target ${roundNum(targetValue,1)}</text>`;
+        <text x="${width-padR}" y="${ty-5}" text-anchor="end" font-size="11" fill="var(--text-muted)">Target ${roundNum(targetValue,1)}</text>`;
     }
 
     let xAxisSvg = '';
-    const maxTicks = 5;
+    const minTickSpacing = compact ? 58 : 76;
+    const maxTicks = Math.max(2, Math.floor(plotW / minTickSpacing) + 1);
+    const tickStep = Math.max(1, Math.ceil((count - 1) / Math.max(1, maxTicks - 1)));
     const tickIndices = count <= maxTicks
       ? Array.from({length:count},(_,i)=>i)
-      : Array.from(new Set([0,Math.round((count-1)/4),Math.round((count-1)/2),Math.round((count-1)*3/4),count-1]));
+      : Array.from(new Set([0, ...Array.from({length:Math.ceil((count-1)/tickStep)},(_,n)=>Math.min(count-1,(n+1)*tickStep)), count-1]));
     tickIndices.forEach((i) => {
       if (!labels[i]) return;
-      xAxisSvg += `<text x="${xPos(i)}" y="${height-8}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${esc(labels[i])}</text>`;
+      xAxisSvg += `<text x="${xPos(i)}" y="${height-8}" text-anchor="middle" font-size="11" fill="var(--text-muted)">${esc(labels[i])}</text>`;
     });
 
     let seriesSvg = '', hitSvg = '';
@@ -823,7 +829,7 @@
     const legendHtml = series.length>1
       ? `<div class="chart-legend">${series.map((s)=>`<span><span class="legend-dot" style="background:${s.color}"></span>${esc(s.name)}</span>`).join('')}</div>`
       : '';
-    containerEl.innerHTML = `${legendHtml}<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chart showing ${esc(series.map(s=>s.name).join(', '))}">
+    containerEl.innerHTML = `${legendHtml}<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Chart showing ${esc(series.map(s=>s.name).join(', '))}">
       ${gridSvg}${targetSvg}${seriesSvg}${xAxisSvg}${hitSvg}
     </svg>`;
     containerEl.querySelectorAll('.chart-hit').forEach((el)=>{
@@ -3328,7 +3334,17 @@
     });
   }
 
+  let chartResizeTimer = null;
+
   function init() {
+    window.addEventListener('resize', () => {
+      window.clearTimeout(chartResizeTimer);
+      chartResizeTimer = window.setTimeout(() => renderActiveSection(), 150);
+    });
+    window.addEventListener('orientationchange', () => {
+      window.clearTimeout(chartResizeTimer);
+      chartResizeTimer = window.setTimeout(() => renderActiveSection(), 150);
+    });
     loadState();
     document.getElementById('compare-weekday-select').value = uiState.compareWeekday;
     bindEvents();
