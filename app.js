@@ -51,7 +51,22 @@
     barbell_row: 'assets/exercises/barbell_row.svg',
     pull_up: 'assets/exercises/pull_up.svg',
     lat_pulldown: 'assets/exercises/lat_pulldown.svg',
-    seated_cable_row: 'assets/exercises/seated_cable_row.svg'
+    seated_cable_row: 'assets/exercises/seated_cable_row.svg',
+    one_arm_dumbbell_row: 'assets/exercises/one_arm_dumbbell_row.svg',
+    deadlift: 'assets/exercises/deadlift.svg',
+    overhead_press: 'assets/exercises/overhead_press.svg',
+    dumbbell_shoulder_press: 'assets/exercises/dumbbell_shoulder_press.svg',
+    lateral_raise: 'assets/exercises/lateral_raise.svg',
+    cable_lateral_raise: 'assets/exercises/cable_lateral_raise.svg',
+    reverse_pec_deck: 'assets/exercises/reverse_pec_deck.svg',
+    barbell_curl: 'assets/exercises/barbell_curl.svg',
+    dumbbell_curl: 'assets/exercises/dumbbell_curl.svg',
+    hammer_curl: 'assets/exercises/hammer_curl.svg',
+    preacher_curl: 'assets/exercises/preacher_curl.svg',
+    triceps_pushdown: 'assets/exercises/triceps_pushdown.svg',
+    overhead_triceps_extension: 'assets/exercises/overhead_triceps_extension.svg',
+    skull_crusher: 'assets/exercises/skull_crusher.svg',
+    bench_dip: 'assets/exercises/bench_dip.svg'
   };
 
   function makeBuiltinExercise([id,name,muscleGroup,equipment]) {
