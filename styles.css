@@ -1497,3 +1497,17 @@ body.photo-compare-open { overflow: hidden; }
 .bmi-rating-warning{color:var(--text);background:var(--surface-subtle);border-color:var(--text-muted)}
 .bmi-note{line-height:1.55;max-width:850px}
 .bmi-reference{margin:0;color:var(--text-muted);font-size:.72rem;line-height:1.5}
+
+
+/* Preserve the existing metric-card appearance when using native buttons. */
+.home-metric-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.home-metric-card .card-header { display: flex; }
+.home-metric-card .card-title { display: block; }
+.home-metric-card .card-body { display: flex; }
