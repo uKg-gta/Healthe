@@ -255,7 +255,7 @@ button {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px 14px calc(var(--bottom-nav-height) + 28px);
+  padding: 16px 14px calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 28px);
   flex: 1;
 }
 
@@ -296,7 +296,7 @@ button {
   bottom: 0;
   left: 0;
   right: 0;
-  height: var(--bottom-nav-height);
+  height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
   background: var(--surface);
   border-top: 1px solid var(--border);
   display: grid;
@@ -1203,7 +1203,7 @@ input:disabled, select:disabled {
 /* Toast */
 .toast-container {
   position: fixed;
-  bottom: calc(var(--bottom-nav-height) + 12px);
+  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 12px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;
@@ -1271,7 +1271,7 @@ input:disabled, select:disabled {
     padding: 22px 20px 44px;
   }
   .toast-container {
-    bottom: 20px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   }
   .dashboard-grid {
     grid-template-columns: 1.15fr 0.85fr;
