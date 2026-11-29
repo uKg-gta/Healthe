@@ -202,8 +202,24 @@
       ratingEl.className = 'bmi-rating'; noteEl.textContent = 'Check the latest weight and height entries.'; return;
     }
     const bmi = roundNum(rawBmi, 1);
-    const assessment = getIndianAdultBmiAssessment(rawBmi);
     valueEl.textContent = bmi.toFixed(1);
+    const dateOfBirth = state.profile.dateOfBirth || '';
+    const age = dateOfBirth ? getAgeFromDateOfBirth(dateOfBirth) : null;
+    if (age === null) {
+      categoryEl.textContent = 'Age needed for screening';
+      ratingEl.textContent = 'Not rated';
+      ratingEl.className = 'bmi-rating';
+      noteEl.textContent = 'Your BMI value is shown without an adult category because age is not available. Add an optional date of birth in Profile to check adult screening eligibility. BMI is a screening measure, not a diagnosis.';
+      return;
+    }
+    if (age < 18) {
+      categoryEl.textContent = 'Adult categories not applicable';
+      ratingEl.textContent = 'Not rated';
+      ratingEl.className = 'bmi-rating';
+      noteEl.textContent = 'You are under 18. Adult BMI categories are not appropriate; assessment for children and adolescents requires age- and sex-specific growth charts and clinical context.';
+      return;
+    }
+    const assessment = getIndianAdultBmiAssessment(rawBmi);
     categoryEl.textContent = assessment.category;
     ratingEl.textContent = assessment.rating;
     ratingEl.className = 'bmi-rating bmi-rating-' + assessment.tone;
@@ -316,6 +332,7 @@
       profile: {
         name: '',
         heightCm: null,
+        dateOfBirth: '',
         weightUnit: 'kg',
         waterUnit: 'ml',
         theme: 'light'
@@ -481,6 +498,9 @@
     if (merged.profile.theme !== 'light' && merged.profile.theme !== 'dark') {
       merged.profile.theme = 'light';
     }
+    if (merged.profile.dateOfBirth && (!isValidISODate(merged.profile.dateOfBirth) || merged.profile.dateOfBirth > getTodayISO())) {
+      merged.profile.dateOfBirth = '';
+    }
 
     return merged;
   }
@@ -495,6 +515,10 @@
   function inspectStoredData(raw) {
     const issues = [];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return ['Stored data is not a JSON object.'];
+    if (raw.profile && typeof raw.profile === 'object' && raw.profile.dateOfBirth &&
+      (!isValidISODate(raw.profile.dateOfBirth) || raw.profile.dateOfBirth > getTodayISO())) {
+      issues.push('Invalid or future date of birth in profile.');
+    }
     const objectFields = ['profile', 'targets', 'schedule', 'healthLogs', 'workoutChecklists', 'workoutOverrides'];
     objectFields.forEach((key) => {
       if (raw[key] !== undefined && (!raw[key] || typeof raw[key] !== 'object' || Array.isArray(raw[key]))) {
@@ -855,7 +879,10 @@
 
     if (persist) {
       const result = saveState();
-      if (!result.ok) { state.profile.theme = previousTheme; applyTheme(previousTheme, false); }
+      if (!result.ok) {
+        state.profile.theme = previousTheme;
+        applyTheme(previousTheme, false);
+      }
       renderActiveSection();
       return result;
     }
@@ -2023,6 +2050,15 @@
 
   // -------------------- SECTION 4: PROGRESS & ANALYTICS --------------------
 
+  function getAgeFromDateOfBirth(dateOfBirth, todayISO = getTodayISO()) {
+    if (!isValidISODate(dateOfBirth) || !isValidISODate(todayISO) || dateOfBirth > todayISO) return null;
+    const [birthYear, birthMonth, birthDay] = dateOfBirth.split('-').map(Number);
+    const [currentYear, currentMonth, currentDay] = todayISO.split('-').map(Number);
+    let age = currentYear - birthYear;
+    if (currentMonth < birthMonth || (currentMonth === birthMonth && currentDay < birthDay)) age--;
+    return age >= 0 ? age : null;
+  }
+
   function isValidISODate(value) {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const [year, month, day] = value.split('-').map(Number);
@@ -2579,6 +2615,9 @@
   function renderProfile() {
     document.getElementById('profile-name').value = state.profile.name || '';
     document.getElementById('profile-height').value = state.profile.heightCm !== null ? state.profile.heightCm : '';
+    const dobInput = document.getElementById('profile-dob');
+    dobInput.value = state.profile.dateOfBirth || '';
+    dobInput.max = getTodayISO();
     document.getElementById('profile-weight-unit').value = state.profile.weightUnit;
     document.getElementById('profile-theme').value = state.profile.theme;
     document.getElementById('profile-water-unit').value = state.profile.waterUnit;
@@ -2911,12 +2950,18 @@
       e.preventDefault();
       const heightValue = document.getElementById('profile-height').value;
       const heightCm = parseOptionalNumber(heightValue);
+      const dateOfBirth = document.getElementById('profile-dob').value;
       if (heightValue !== '' && (heightCm === null || heightCm < 50 || heightCm > 260)) {
         showToast('Height must be between 50 and 260 cm.', true);
         return;
       }
+      if (dateOfBirth && (!isValidISODate(dateOfBirth) || dateOfBirth > getTodayISO())) {
+        showToast('Date of birth must be a valid date that is not in the future.', true);
+        return;
+      }
       state.profile.name = document.getElementById('profile-name').value.trim();
       state.profile.heightCm = heightCm;
+      state.profile.dateOfBirth = dateOfBirth;
       state.profile.weightUnit = document.getElementById('profile-weight-unit').value;
       state.profile.waterUnit = document.getElementById('profile-water-unit').value;
       const previousTheme = state.profile.theme || 'light';

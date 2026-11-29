@@ -250,7 +250,7 @@
             <article class="card progress-health-card"><div class="card-header"><div><h2 class="card-title">Body Weight</h2><p class="card-note" id="health-weight-stat"></p></div><button type="button" class="btn btn-ghost btn-sm" id="btn-add-weight-entry">+ Log</button></div><div id="health-weight-chart" class="chart-container chart-sm"></div><button type="button" class="link-btn" data-health-detail="weight">View history</button></article>
           </div>
           <article class="card bmi-card" id="health-bmi-card" aria-labelledby="health-bmi-heading">
-            <div class="card-header"><div><h2 class="card-title" id="health-bmi-heading">Body Mass Index (BMI)</h2><p class="card-note">Adult Asian-Indian screening ranges · latest recorded weight</p></div><div class="bmi-value-wrap"><strong id="health-bmi-value" class="bmi-value">—</strong><span class="bmi-unit">kg/m²</span></div></div>
+            <div class="card-header"><div><h2 class="card-title" id="health-bmi-heading">Body Mass Index (BMI)</h2><p class="card-note">Adult Asian-Indian categories shown only when age eligibility is confirmed</p></div><div class="bmi-value-wrap"><strong id="health-bmi-value" class="bmi-value">—</strong><span class="bmi-unit">kg/m²</span></div></div>
             <div class="bmi-assessment-row"><span id="health-bmi-category" class="bmi-category">BMI unavailable</span><span id="health-bmi-rating" class="bmi-rating">Not rated</span></div>
             <p id="health-bmi-note" class="card-note bmi-note">Add a body-weight entry and height in Profile to calculate BMI.</p>
             <p class="bmi-reference">Underweight: below 18.5 · Healthy: 18.5–22.9 · Overweight: 23–24.9 · Obesity: 25 or above</p>
@@ -296,6 +296,10 @@
               <div class="form-group">
                 <label for="profile-name">Name (optional)</label>
                 <input type="text" id="profile-name" placeholder="Leave blank if preferred" autocomplete="name">
+              </div>
+              <div class="form-group">
+                <label for="profile-dob">Date of birth (optional; used only for BMI screening eligibility)</label>
+                <input type="date" id="profile-dob" autocomplete="bday">
               </div>
               <div class="form-row-2">
                 <div class="form-group">
