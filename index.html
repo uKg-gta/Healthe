@@ -146,12 +146,12 @@
           </div>
         </div>
         <div class="subtab-bar" role="tablist" aria-label="Workout sections">
-          <button type="button" class="subtab-btn active" data-subtab="workouts-today" role="tab">Today</button>
-          <button type="button" class="subtab-btn" data-subtab="workouts-schedule" role="tab">Schedule</button>
-          <button type="button" class="subtab-btn" data-subtab="workouts-compare" role="tab">Consistency</button>
-          <button type="button" class="subtab-btn" data-subtab="workouts-library" role="tab">Exercises</button>
+          <button type="button" class="subtab-btn active" id="tab-workouts-today" data-subtab="workouts-today" role="tab" aria-selected="true" aria-controls="subtab-workouts-today" tabindex="0">Today</button>
+          <button type="button" class="subtab-btn" id="tab-workouts-schedule" data-subtab="workouts-schedule" role="tab" aria-selected="false" aria-controls="subtab-workouts-schedule" tabindex="-1">Schedule</button>
+          <button type="button" class="subtab-btn" id="tab-workouts-compare" data-subtab="workouts-compare" role="tab" aria-selected="false" aria-controls="subtab-workouts-compare" tabindex="-1">Consistency</button>
+          <button type="button" class="subtab-btn" id="tab-workouts-library" data-subtab="workouts-library" role="tab" aria-selected="false" aria-controls="subtab-workouts-library" tabindex="-1">Exercises</button>
         </div>
-        <div id="subtab-workouts-today" class="subtab-panel active">
+        <div id="subtab-workouts-today" class="subtab-panel active" role="tabpanel" aria-labelledby="tab-workouts-today" tabindex="0">
           <article class="card">
             <div class="card-header">
               <div><h2 class="card-title">Daily Workout</h2><p class="card-note">Your repeating plan, with any date-specific changes</p></div>
@@ -164,13 +164,13 @@
             <div class="card-body" id="workout-daily-content"></div>
           </article>
         </div>
-        <div id="subtab-workouts-schedule" class="subtab-panel">
+        <div id="subtab-workouts-schedule" class="subtab-panel" role="tabpanel" aria-labelledby="tab-workouts-schedule" tabindex="0">
           <article class="card">
             <div class="card-header"><div><h2 class="card-title">Weekly Schedule</h2><p class="card-note">This plan repeats every week until you change it</p></div></div>
             <div id="workout-schedule-grid" class="schedule-grid"></div>
           </article>
         </div>
-        <div id="subtab-workouts-compare" class="subtab-panel">
+        <div id="subtab-workouts-compare" class="subtab-panel" role="tabpanel" aria-labelledby="tab-workouts-compare" tabindex="0">
           <article class="card">
             <div class="card-header"><div><h2 class="card-title">Weekday Consistency</h2><p class="card-note">Compare the same weekday across different weeks using completed and missed exercises</p></div></div>
             <div class="form-group workout-compare-filter">
@@ -183,15 +183,15 @@
             <div id="weekday-comparison-results" class="card-body"></div>
           </article>
         </div>
-        <div id="subtab-workouts-library" class="subtab-panel">
+        <div id="subtab-workouts-library" class="subtab-panel" role="tabpanel" aria-labelledby="tab-workouts-library" tabindex="0">
           <article class="card exercise-library-card">
             <div class="card-header"><div><h2 class="card-title">Exercise Library</h2><p class="card-note">Browse exercises by muscle group or search by name</p></div><button type="button" class="btn btn-primary btn-sm" id="btn-add-custom-exercise">+ Custom Exercise</button></div>
             <div class="library-toolbar">
               <div class="library-search-wrap"><label class="sr-only" for="library-search">Search exercises</label><input type="search" id="library-search" placeholder="Search exercise name..." autocomplete="off"><button type="button" id="library-search-clear" class="library-clear-btn hidden" aria-label="Clear search">×</button></div>
-              <div class="library-view-tabs" role="tablist" aria-label="Exercise library view"><button type="button" class="library-view-tab active" data-library-view="all" role="tab" aria-selected="true">All exercises</button><button type="button" class="library-view-tab" data-library-view="favorites" role="tab" aria-selected="false">★ Favourites</button></div>
+              <div class="library-view-tabs" role="tablist" aria-label="Exercise library view"><button type="button" class="library-view-tab active" id="library-view-all-tab" data-library-view="all" role="tab" aria-selected="true" aria-controls="exercise-library-list" tabindex="0">All exercises</button><button type="button" class="library-view-tab" id="library-view-favorites-tab" data-library-view="favorites" role="tab" aria-selected="false" aria-controls="exercise-library-list" tabindex="-1">★ Favourites</button></div>
             </div>
             <div id="library-muscle-groups" class="library-muscle-groups" aria-label="Filter by muscle group"></div>
-            <div id="exercise-library-list" class="card-body" aria-live="polite"></div>
+            <div id="exercise-library-list" class="card-body" role="tabpanel" aria-labelledby="library-view-all-tab" tabindex="0" aria-live="polite"></div>
           </article>
         </div>
       </section>
@@ -222,27 +222,27 @@
       <section id="section-progress" class="page-section" aria-labelledby="progress-heading">
         <div class="section-header"><div><h1 id="progress-heading" class="page-title">Progress</h1><p class="page-subtitle">Your workout consistency, health trends and photo journal</p></div></div>
         <div class="subtab-bar progress-tabs" role="tablist" aria-label="Progress sections">
-          <button type="button" class="subtab-btn active" data-subtab="progress-overview" role="tab" aria-selected="true">Overview</button>
-          <button type="button" class="subtab-btn" data-subtab="progress-workout" role="tab" aria-selected="false">Workout</button>
-          <button type="button" class="subtab-btn" data-subtab="progress-health" role="tab" aria-selected="false">Health</button>
-          <button type="button" class="subtab-btn" data-subtab="progress-photos" role="tab" aria-selected="false">Photos</button>
+          <button type="button" class="subtab-btn active" id="tab-progress-overview" data-subtab="progress-overview" role="tab" aria-selected="true" aria-controls="subtab-progress-overview" tabindex="0">Overview</button>
+          <button type="button" class="subtab-btn" id="tab-progress-workout" data-subtab="progress-workout" role="tab" aria-selected="false" aria-controls="subtab-progress-workout" tabindex="-1">Workout</button>
+          <button type="button" class="subtab-btn" id="tab-progress-health" data-subtab="progress-health" role="tab" aria-selected="false" aria-controls="subtab-progress-health" tabindex="-1">Health</button>
+          <button type="button" class="subtab-btn" id="tab-progress-photos" data-subtab="progress-photos" role="tab" aria-selected="false" aria-controls="subtab-progress-photos" tabindex="-1">Photos</button>
         </div>
         <article class="card progress-range-card">
           <div class="form-group"><label for="progress-range">Date range</label><select id="progress-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 3 months</option><option value="180">Last 6 months</option><option value="all">All time</option><option value="custom">Custom range</option></select></div>
           <div id="progress-custom-range" class="progress-custom-range hidden"><div class="form-group"><label for="progress-start-date">From</label><input type="date" id="progress-start-date"></div><div class="form-group"><label for="progress-end-date">To</label><input type="date" id="progress-end-date"></div></div>
           <p class="card-note">Missing entries remain gaps and are not counted as zero.</p>
         </article>
-        <div id="subtab-progress-overview" class="subtab-panel active">
+        <div id="subtab-progress-overview" class="subtab-panel active" role="tabpanel" aria-labelledby="tab-progress-overview" tabindex="0">
           <div id="progress-overview-stats" class="summary-strip"></div>
           <article class="card"><div class="card-header"><div><h2 class="card-title">Workout Consistency</h2><p class="card-note">Completion on scheduled workout days</p></div></div><div id="progress-overview-workout-chart" class="chart-container"></div></article>
           <article class="card"><div class="card-header"><h2 class="card-title">Health Snapshot</h2></div><div id="progress-overview-health" class="progress-overview-health"></div></article>
         </div>
-        <div id="subtab-progress-workout" class="subtab-panel">
+        <div id="subtab-progress-workout" class="subtab-panel" role="tabpanel" aria-labelledby="tab-progress-workout" tabindex="0">
           <div id="progress-workout-stats" class="summary-strip"></div>
           <article class="card"><div class="card-header"><div><h2 class="card-title">Workout Completion</h2><p class="card-note">Checklist consistency only · no lifting volume or personal-record tracking</p></div></div><div id="progress-workout-chart" class="chart-container"></div></article>
           <article class="card"><div class="card-header"><h2 class="card-title">Recorded Workout Days</h2></div><div id="progress-workout-history" class="card-body"></div></article>
         </div>
-        <div id="subtab-progress-health" class="subtab-panel">
+        <div id="subtab-progress-health" class="subtab-panel" role="tabpanel" aria-labelledby="tab-progress-health" tabindex="0">
           <div id="progress-health-grid" class="progress-health-grid">
             <article class="card progress-health-card"><div class="card-header"><div><h2 class="card-title">Sleep</h2><p class="card-note" id="health-sleep-stat"></p></div><button type="button" class="btn btn-ghost btn-sm" data-health-add="sleep">+ Log</button></div><div id="health-sleep-chart" class="chart-container chart-sm"></div><button type="button" class="link-btn" data-health-detail="sleep">View history</button></article>
             <article class="card progress-health-card"><div class="card-header"><div><h2 class="card-title">Water</h2><p class="card-note" id="health-water-stat"></p></div><button type="button" class="btn btn-ghost btn-sm" data-health-add="water">+ Log</button></div><div id="health-water-chart" class="chart-container chart-sm"></div><button type="button" class="link-btn" data-health-detail="water">View history</button></article>
@@ -261,7 +261,7 @@
             <article class="card"><div class="card-header"><h3 class="card-title">History</h3></div><div id="health-detail-history" class="card-body"></div></article>
           </section>
         </div>
-        <div id="subtab-progress-photos" class="subtab-panel">
+        <div id="subtab-progress-photos" class="subtab-panel" role="tabpanel" aria-labelledby="tab-progress-photos" tabindex="0">
           <article class="card">
             <div class="card-header"><div><h2 class="card-title">Photo Journal</h2><p class="card-note">A private visual record of your progress, stored on this device</p></div><button type="button" class="btn btn-primary btn-sm" id="btn-add-photo">+ Add Photo</button></div>
             <div id="photo-storage-banner" class="storage-banner"></div>

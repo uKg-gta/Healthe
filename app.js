@@ -780,6 +780,7 @@
   // -------------------- UI Feedback (Toast & Modal) --------------------
 
   let modalDirty = false;
+  let modalReturnFocus = null;
 
   function showToast(message, isError = false) {
     if (!isError && suppressNextSuccessToast) {
@@ -807,13 +808,23 @@
     if (returnFocus && wasOpen) toggle.focus();
   }
 
-  function openModal({ title, bodyHtml, footerButtons = [], onOpen }) {
+  function openModal({ title, bodyHtml, footerButtons = [], onOpen, role = 'dialog' }) {
     closeQuickActionsMenu(false);
     const backdrop = document.getElementById('modal-backdrop');
     const titleEl = document.getElementById('modal-title');
     const bodyEl = document.getElementById('modal-body');
     const footerEl = document.getElementById('modal-footer');
+    const appRoot = document.getElementById('app');
+    const wasHidden = backdrop.classList.contains('hidden');
+    if (wasHidden) modalReturnFocus = document.activeElement;
 
+    backdrop.setAttribute('role', role === 'alertdialog' ? 'alertdialog' : 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.removeAttribute('aria-describedby');
+    if (appRoot) {
+      appRoot.inert = true;
+      appRoot.setAttribute('aria-hidden', 'true');
+    }
     titleEl.textContent = title;
     bodyEl.innerHTML = bodyHtml;
     footerEl.innerHTML = '';
@@ -843,9 +854,18 @@
       footerEl.appendChild(btn);
     });
 
+    const description = bodyEl.querySelector('.modal-message');
+    if (description) {
+      description.id = 'modal-description';
+      backdrop.setAttribute('aria-describedby', description.id);
+    }
     backdrop.classList.remove('hidden');
     document.body.classList.add('modal-open');
     if (onOpen) onOpen(bodyEl);
+    const firstField = bodyEl.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    const firstFooterButton = footerEl.querySelector('button:not([disabled])');
+    const initialFocus = firstField || firstFooterButton || document.getElementById('modal-close-btn');
+    if (initialFocus) initialFocus.focus({ preventScroll: true });
   }
 
   function closeModal(force = false) {
@@ -857,13 +877,25 @@
     const titleEl = document.getElementById('modal-title');
     if (titleEl) titleEl.textContent = '';
     backdrop.classList.add('hidden');
+    backdrop.removeAttribute('aria-describedby');
     document.body.classList.remove('modal-open');
+    const appRoot = document.getElementById('app');
+    if (appRoot) {
+      appRoot.inert = false;
+      appRoot.removeAttribute('aria-hidden');
+    }
     modalDirty = false;
+    const returnTarget = modalReturnFocus;
+    modalReturnFocus = null;
+    if (returnTarget && returnTarget.isConnected && !returnTarget.disabled) {
+      returnTarget.focus({ preventScroll: true });
+    }
   }
 
   function confirmAction({ title, message, confirmLabel = 'Confirm', danger = false, onConfirm }) {
     openModal({
       title,
+      role: danger ? 'alertdialog' : 'dialog',
       bodyHtml: `<p class="modal-message">${message}</p>`,
       footerButtons: [
         { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
@@ -931,6 +963,22 @@
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  function handleTabKeydown(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const tablist = event.currentTarget.closest('[role="tablist"]');
+    if (!tablist) return;
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]:not([disabled])'));
+    if (!tabs.length) return;
+    const currentIndex = tabs.indexOf(event.currentTarget);
+    let nextIndex = currentIndex;
+    if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = tabs.length - 1;
+    else nextIndex = (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    event.preventDefault();
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  }
+
   function activateSubtab(sectionName, subtabId) {
     const section = document.getElementById(`section-${sectionName}`);
     if (!section) return;
@@ -944,10 +992,19 @@
       document.getElementById('progress-health-grid').classList.remove('hidden');
     }
     section.querySelectorAll('.subtab-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.subtab === subtabId);
+      const active = b.dataset.subtab === subtabId;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+      b.tabIndex = active ? 0 : -1;
+      b.setAttribute('aria-controls', 'subtab-' + b.dataset.subtab);
     });
-    section.querySelectorAll('.subtab-panel').forEach((p) => {
-      p.classList.toggle('active', p.id === `subtab-${subtabId}`);
+    section.querySelectorAll('.subtab-panel').forEach((panel) => {
+      const active = panel.id === `subtab-${subtabId}`;
+      panel.classList.toggle('active', active);
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('tabindex', '0');
+      const tab = section.querySelector('[data-subtab="' + panel.id.replace('subtab-', '') + '"]');
+      if (tab && tab.id) panel.setAttribute('aria-labelledby', tab.id);
     });
   }
 
@@ -1175,10 +1232,34 @@
     containerEl.innerHTML = `${legendHtml}<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Chart showing ${esc(series.map(s=>s.name).join(', '))}">
       ${gridSvg}${targetSvg}${seriesSvg}${xAxisSvg}${hitSvg}
     </svg>`;
+    const summaryParts = series.map((item) => {
+      const valid = item.values.filter((value) => value !== null && value !== undefined && Number.isFinite(Number(value))).map(Number);
+      if (!valid.length) return item.name + ': no logged values.';
+      return item.name + ': ' + valid.length + ' logged values; range ' + roundNum(Math.min(...valid), 1) + ' to ' + roundNum(Math.max(...valid), 1) + ' ' + (item.unit || '') + '; latest ' + roundNum(valid[valid.length - 1], 1) + ' ' + (item.unit || '') + '.';
+    });
+    const summaryId = (containerEl.id || 'gym-chart') + '-chart-summary';
+    const summary = document.createElement('p');
+    summary.id = summaryId;
+    summary.className = 'sr-only';
+    summary.textContent = 'Chart summary. ' + summaryParts.join(' ') + ' Missing dates are gaps and are not counted as zero.';
+    containerEl.appendChild(summary);
+    const chartSvg = containerEl.querySelector('.chart-svg');
+    if (chartSvg) chartSvg.setAttribute('aria-describedby', summaryId);
     containerEl.querySelectorAll('.chart-hit').forEach((el)=>{
+      const tipText = el.dataset.tip.replace(/<br\s*\/?>/gi, ', ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-label', tipText);
+      const showFocusedTooltip = () => {
+        const rect = el.getBoundingClientRect();
+        showChartTooltip({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }, el.dataset.tip);
+      };
       el.addEventListener('mouseenter',(event)=>showChartTooltip(event,el.dataset.tip));
       el.addEventListener('mousemove',(event)=>showChartTooltip(event,el.dataset.tip));
       el.addEventListener('mouseleave',hideChartTooltip);
+      el.addEventListener('focus',showFocusedTooltip);
+      el.addEventListener('blur',hideChartTooltip);
+      el.addEventListener('keydown',(event)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();showFocusedTooltip();}});
       el.addEventListener('click',(event)=>{showChartTooltip(event,el.dataset.tip);setTimeout(hideChartTooltip,2600);});
     });
   }
@@ -2014,7 +2095,9 @@
     const view=uiState.libraryView||'all', muscle=uiState.libraryMuscle||'';
     const list=state.exercises.filter((ex)=>{if(query&&!String(ex.name||'').toLowerCase().includes(query))return false;if(view==='favorites'&&!ex.favorite)return false;if(muscle&&ex.muscleGroup!==muscle)return false;return true;});
     document.getElementById('library-search-clear').classList.toggle('hidden',!query);
-    document.querySelectorAll('[data-library-view]').forEach((b)=>{const active=b.dataset.libraryView===view;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));});
+    document.querySelectorAll('[data-library-view]').forEach((b)=>{const active=b.dataset.libraryView===view;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;});
+    const libraryPanel=document.getElementById('exercise-library-list');
+    if(libraryPanel){libraryPanel.setAttribute('role','tabpanel');libraryPanel.setAttribute('tabindex','0');libraryPanel.setAttribute('aria-labelledby',view==='favorites'?'library-view-favorites-tab':'library-view-all-tab');}
     const groups=document.getElementById('library-muscle-groups');
     groups.innerHTML='<button type="button" class="muscle-chip '+(!muscle?'active':'')+'" data-muscle="">All groups</button>'+MUSCLE_GROUPS.map((g)=>'<button type="button" class="muscle-chip '+(muscle===g?'active':'')+'" data-muscle="'+esc(g)+'">'+esc(g)+'</button>').join('');
     groups.querySelectorAll('[data-muscle]').forEach((b)=>b.addEventListener('click',()=>{uiState.libraryMuscle=b.dataset.muscle;renderExerciseLibrary();}));
@@ -2855,7 +2938,9 @@
         activateSubtab(sectionName, btn.dataset.subtab);
         renderActiveSection();
       });
+      btn.addEventListener('keydown', handleTabKeydown);
     });
+    document.querySelectorAll('.library-view-tab').forEach((btn) => btn.addEventListener('keydown', handleTabKeydown));
 
     // Cross-section link buttons
     document.querySelectorAll('[data-goto]').forEach((btn) => {
@@ -2874,10 +2959,27 @@
       if (e.target.id === 'modal-backdrop') closeModal();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
       const backdrop = document.getElementById('modal-backdrop');
-      if (backdrop && !backdrop.classList.contains('hidden')) { closeModal(); return; }
-      if (!quickMenu.classList.contains('hidden')) closeQuickActionsMenu(true);
+      if (backdrop && !backdrop.classList.contains('hidden')) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeModal();
+          return;
+        }
+        if (e.key === 'Tab') {
+          const focusable = Array.from(backdrop.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+            .filter((el) => el.getClientRects().length > 0);
+          if (!focusable.length) { e.preventDefault(); return; }
+          const first = focusable[0], last = focusable[focusable.length - 1];
+          if (e.shiftKey && (document.activeElement === first || !backdrop.contains(document.activeElement))) {
+            e.preventDefault(); last.focus();
+          } else if (!e.shiftKey && (document.activeElement === last || !backdrop.contains(document.activeElement))) {
+            e.preventDefault(); first.focus();
+          }
+        }
+        return;
+      }
+      if (e.key === 'Escape' && !quickMenu.classList.contains('hidden')) closeQuickActionsMenu(true);
     });
 
     // Home date controls, trend detail and global quick actions
