@@ -1515,3 +1515,10 @@ body.photo-compare-open { overflow: hidden; }
 .home-metric-card .card-header { display: flex; }
 .home-metric-card .card-title { display: block; }
 .home-metric-card .card-body { display: flex; }
+
+
+@media (max-width: 859px) {
+  input, select, textarea {
+    font-size: max(16px, 1rem);
+  }
+}
