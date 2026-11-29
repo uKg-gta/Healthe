@@ -1683,7 +1683,24 @@
     const groups=document.getElementById('library-muscle-groups');
     groups.innerHTML='<button type="button" class="muscle-chip '+(!muscle?'active':'')+'" data-muscle="">All groups</button>'+MUSCLE_GROUPS.map((g)=>'<button type="button" class="muscle-chip '+(muscle===g?'active':'')+'" data-muscle="'+esc(g)+'">'+esc(g)+'</button>').join('');
     groups.querySelectorAll('[data-muscle]').forEach((b)=>b.addEventListener('click',()=>{uiState.libraryMuscle=b.dataset.muscle;renderExerciseLibrary();}));
-    const container=document.getElementById('exercise-library-list');if(!list.length){container.innerHTML='';return;}
+    const container=document.getElementById('exercise-library-list');
+    if (!list.length) {
+      let message = 'No exercises match "' + esc(query) + '".';
+      if (!query && view === 'favorites') message = 'No favourites yet. Tap the star on an exercise to add it.';
+      else if (!query && muscle) message = 'No exercises in this muscle group yet.';
+      const canClear = Boolean(query || muscle);
+      container.innerHTML = '<div class="empty-state">' + message +
+        (canClear ? '<div class="form-actions"><button type="button" class="btn btn-secondary btn-sm" id="library-clear-filters">Clear filters</button></div>' : '') +
+        '</div>';
+      const clear = document.getElementById('library-clear-filters');
+      if (clear) clear.addEventListener('click', () => {
+        document.getElementById('library-search').value = '';
+        uiState.libraryMuscle = '';
+        uiState.libraryView = 'all';
+        renderExerciseLibrary();
+      });
+      return;
+    }
     container.innerHTML='<div class="exercise-library-grid">'+list.map((ex)=>{const photo=ex.demoPhoto?'<img src="'+ex.demoPhoto+'" alt="'+esc(ex.name)+' demonstration" loading="lazy">':'<div class="exercise-photo-placeholder"><span>GYMLOG</span><small>Exercise photo</small></div>';return '<article class="exercise-library-item"><button type="button" class="exercise-card-main" data-ex-open="'+esc(ex.id)+'"><div class="exercise-card-photo">'+photo+'</div><div class="exercise-card-copy"><strong>'+esc(ex.name)+'</strong><span>'+esc(ex.muscleGroup||'Uncategorised')+'</span><small>'+esc(ex.equipment||'Equipment not specified')+'</small></div></button><button type="button" class="exercise-favorite-btn '+(ex.favorite?'is-favorite':'')+'" data-ex-fav="'+esc(ex.id)+'" aria-label="'+(ex.favorite?'Remove from':'Add to')+' favourites" aria-pressed="'+String(Boolean(ex.favorite))+'">★</button></article>';}).join('')+'</div>';
     container.querySelectorAll('[data-ex-open]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exOpen);if(ex)openExerciseDetail(ex);}));
     container.querySelectorAll('[data-ex-fav]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exFav);if(!ex)return;ex.favorite=!ex.favorite;saveState();renderExerciseLibrary();}));
