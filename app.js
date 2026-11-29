@@ -509,8 +509,16 @@
       btn.textContent = btnCfg.label;
       if (btnCfg.id) btn.id = btnCfg.id;
       if (btnCfg.form) btn.setAttribute('form', btnCfg.form);
-      btn.addEventListener('click', () => {
-        if (btnCfg.onClick) btnCfg.onClick();
+      let actionInFlight = false;
+      btn.addEventListener('click', async () => {
+        if (actionInFlight || btn.disabled) return;
+        actionInFlight = true;
+        btn.disabled = true;
+        try {
+          if (btnCfg.onClick) await btnCfg.onClick();
+        } finally {
+          if (btn.isConnected) { btn.disabled = false; actionInFlight = false; }
+        }
       });
       footerEl.appendChild(btn);
     });

@@ -31,6 +31,7 @@
   --warning: #9a6510;
   --warning-soft: #fcf3e3;
   --danger: #a83232;
+  --danger-hover: #862626;
   --danger-soft: #fbeaea;
 
   --radius-sm: 6px;
@@ -82,6 +83,7 @@
   --warning: #e0a846;
   --warning-soft: #312614;
   --danger: #e06c6c;
+  --danger-hover: #c95757;
   --danger-soft: #331c1c;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
@@ -1594,4 +1596,28 @@ body.modal-open, body.photo-compare-open { overflow: hidden; }
   .library-view-tabs { gap: 8px; }
   .exercise-library-item { position: relative; min-width: 0; }
   .exercise-card-main { padding-right: 42px; }
+}
+
+
+/* Interaction states and motion preferences */
+.btn:disabled, .btn[disabled] { opacity: .5; cursor: not-allowed; pointer-events: none; }
+.btn-danger:hover { background: var(--danger-hover); }
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover { background: var(--accent-hover); }
+  .btn-secondary:not(:disabled):hover { background: var(--surface-hover); border-color: var(--border-strong); }
+  .btn-ghost:not(:disabled):hover { background: var(--surface-subtle); color: var(--text); }
+  .btn-danger:not(:disabled):hover { background: var(--danger-hover); }
+  .btn-danger-outline:not(:disabled):hover { background: var(--danger-soft); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active, .icon-btn:active, .btn-icon-sm:active, .nav-btn:active,
+  .bottom-nav-btn:active, .subtab-btn:active, .muscle-chip:active { transform: scale(.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
 }
