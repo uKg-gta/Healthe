@@ -143,12 +143,6 @@
     return unit === 'lb' ? n / KG_TO_LB : n;
   }
 
-  function fromKg(weightKg, targetUnit) {
-    const n = Number(weightKg);
-    if (!Number.isFinite(n)) return null;
-    return targetUnit === 'lb' ? n * KG_TO_LB : n;
-  }
-
   function convertWeight(weight, fromUnit, toUnit) {
     if (weight === null || weight === undefined || weight === '') return null;
     const n = Number(weight);
@@ -161,14 +155,6 @@
     if (val === null || val === undefined || !Number.isFinite(Number(val))) return null;
     const factor = Math.pow(10, decimals);
     return Math.round(Number(val) * factor) / factor;
-  }
-
-  function calculateBMI(weightKg, heightCm) {
-    const w = Number(weightKg);
-    const h = Number(heightCm);
-    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
-    const meters = h / 100;
-    return roundNum(w / (meters * meters), 1);
   }
 
   function getIndianAdultBmiAssessment(bmi) {
@@ -397,11 +383,17 @@
       exercises: (() => {
         const saved = Array.isArray(raw.exercises)
           ? raw.exercises.filter((e) => e && typeof e === 'object' && !Array.isArray(e)).map((exercise, index) => {
-            const builtinMatch = !exercise.id ? base.exercises.find((item) => item.name === exercise.name) : null;
+            const builtinMatch = !exercise.id
+              ? base.exercises.find((item) => item.name === exercise.name)
+              : null;
             return {
               ...exercise,
-              id: typeof exercise.id === 'string' && exercise.id ? exercise.id : (builtinMatch ? builtinMatch.id : generateId('recovered_ex')),
-              name: typeof exercise.name === 'string' && exercise.name.trim() ? exercise.name : 'Recovered exercise ' + (index + 1),
+              id: typeof exercise.id === 'string' && exercise.id
+                ? exercise.id
+                : (builtinMatch ? builtinMatch.id : generateId('recovered_ex')),
+              name: typeof exercise.name === 'string' && exercise.name.trim()
+                ? exercise.name
+                : 'Recovered exercise ' + (index + 1),
               muscleGroup: exercise.muscleGroup || 'Other',
               custom: exercise.custom === true || !builtinMatch
             };
@@ -627,11 +619,9 @@
     homeMode: '',
     homeTrendDetailOpen: false,
     progressRange: '30',
-    progressGranularity: 'daily',
     progressStartDate: shiftISODate(getTodayISO(), -29),
     progressEndDate: getTodayISO(),
     healthDetail: '',
-    selectedStrengthExercise: '',
     compareWeekday: String(new Date().getDay()),
     compareCurrentId: '',
     compareBaselineId: '',
@@ -714,6 +704,8 @@
     let previousTheme = null;
     try {
       previousTheme = window.localStorage.getItem(THEME_KEY);
+      // Write the small theme key first. localStorage.setItem is atomic per key,
+      // so a failed data write leaves the previous application state untouched.
       window.localStorage.setItem(THEME_KEY, candidateState.profile.theme);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(candidateState));
       return { ok: true, persistent: true };
@@ -1056,13 +1048,6 @@
     return state.healthLogs[dateISO];
   }
 
-  function getEquipmentHint(eq) {
-    if (eq === 'Dumbbell') return 'Enter weight per hand.';
-    if (eq === 'Machine stack') return 'Enter displayed machine-stack weight.';
-    if (eq === 'Bodyweight') return 'Weight is optional for bodyweight exercises.';
-    return 'Total barbell load (bar + plates).';
-  }
-
   // -------------------- Custom Interactive SVG Chart Engine --------------------
 
   const tooltipEl = document.getElementById('chart-tooltip');
@@ -1377,7 +1362,10 @@
         if (!exercise.scheduleId) { exercise.scheduleId = generateId("planex"); changed = true; }
       });
     });
-    if (changed) { const result = saveState(); if (!result.ok) return; }
+    if (changed) {
+      const result = saveState();
+      if (!result.ok) return;
+    }
   }
 
   function getWorkoutPlanForDate(dateISO) {
@@ -1595,29 +1583,6 @@
       return;
     }
     renderHomeClock();
-  }
-
-  function renderProgressRow(label, current, target, unit, colorClass) {
-    const hasTarget = target !== null && target !== undefined && Number(target) > 0;
-    const pctRaw = hasTarget ? (current / target) * 100 : 0;
-    const pct = Math.min(100, Math.max(0, pctRaw));
-    const over = hasTarget && current > target;
-    const rem = hasTarget ? roundNum(target - current, 1) : null;
-    const numsText = hasTarget
-      ? `${current} / ${target} ${unit} (${Math.round(pctRaw)}% · ${rem >= 0 ? `${rem} left` : `${Math.abs(rem)} over`})`
-      : `${current} ${unit} (no target)`;
-
-    return `
-      <div class="progress-item">
-        <div class="progress-item-header">
-          <span class="progress-item-name">${esc(label)}</span>
-          <span class="progress-item-nums">${numsText}</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill ${over ? 'over' : colorClass}" style="width:${hasTarget ? pct : (current > 0 ? 100 : 0)}%"></div>
-        </div>
-      </div>
-    `;
   }
 
   // -------------------- Quick Log Modals --------------------
@@ -1849,7 +1814,10 @@
       captureWorkoutPlanSnapshot(dateISO, plan);
       const current = state.workoutChecklists[dateISO] || { completed: [], touched: false };
       state.workoutChecklists[dateISO] = { ...current, touched: true, status: current.status === 'missed' ? 'in_progress' : 'missed', updatedAt: new Date().toISOString() };
-      const result = saveState(); renderWorkoutDay(dateISO); renderWeekdayComparison(); if (!result.ok) return;
+      const result = saveState();
+      renderWorkoutDay(dateISO);
+      renderWeekdayComparison();
+      if (!result.ok) return;
     });
   }
 
@@ -1946,9 +1914,14 @@
           else state.schedule[key] = { title: plan.title, exercises: plan.exercises };
           const result = saveState();
           if (!result.ok) {
-            if (isDate) { if (previousPlan) state.workoutOverrides[dateISO] = previousPlan; else delete state.workoutOverrides[dateISO]; }
-            else if (previousPlan) state.schedule[key] = previousPlan;
-            else delete state.schedule[key];
+            if (isDate) {
+              if (previousPlan) state.workoutOverrides[dateISO] = previousPlan;
+              else delete state.workoutOverrides[dateISO];
+            } else if (previousPlan) {
+              state.schedule[key] = previousPlan;
+            } else {
+              delete state.schedule[key];
+            }
             return;
           }
           closeModal(true);
@@ -1999,110 +1972,44 @@
         '</td></tr>').join('') + '</tbody></table></div>';
   }
 
-  function openLegacyScheduleEditorModal(weekdayId) {
-    const key = String(weekdayId);
-    const plan = state.schedule[key] || { title: '', exercises: [] };
-    const workingList = plan.exercises.map((e) => ({ ...e }));
-
-    function buildRowsHtml() {
-      if (workingList.length === 0) {
-        return '<div class="empty-state">Add exercises to this weekday session.</div>';
-      }
-      return workingList
-        .map(
-          (ex, idx) => `
-          <div class="list-item" style="flex-direction:row;align-items:center;justify-content:space-between;">
-            <div>
-              <strong>${esc(ex.name)}</strong>
-              <div class="list-item-meta">${esc(ex.equipment)} &middot; ${ex.defaultSets || 3} sets &times; ${ex.defaultReps || 10} reps</div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-sched-rm="${idx}">Remove</button>
-          </div>
-        `
-        )
-        .join('');
-    }
-
-    openModal({
-      title: `Schedule — ${getWeekdayName(key)}`,
-      bodyHtml: `
-        <div class="form-stack">
-          <div class="form-group">
-            <label for="sched-title-input">Session Name</label>
-            <input type="text" id="sched-title-input" value="${esc(plan.title)}" placeholder="e.g. Lower Body, Push, Full Body">
-          </div>
-          <div class="form-row-3">
-            <div class="form-group" style="grid-column: span 2;">
-              <label for="sched-ex-pick">Add Exercise from Library</label>
-              <select id="sched-ex-pick">
-                ${state.exercises.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.equipment)})</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label>&nbsp;</label>
-              <button type="button" class="btn btn-secondary btn-block" id="sched-add-ex-btn">+ Add</button>
-            </div>
-          </div>
-          <div id="sched-ex-list" class="item-list">${buildRowsHtml()}</div>
-        </div>
-      `,
-      footerButtons: [
-        { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
-        {
-          label: 'Save Schedule',
-          className: 'btn-primary',
-          onClick: () => {
-            state.schedule[key] = {
-              title: document.getElementById('sched-title-input').value.trim(),
-              exercises: workingList
-            };
-            const result = saveState();
-            if (!result.ok) return;
-            closeModal(true);
-            renderWorkoutSchedule();
-            showToast(`${getWeekdayName(key)} schedule saved.`);
-          }
-        }
-      ],
-      onOpen: (bodyEl) => {
-        const listEl = bodyEl.querySelector('#sched-ex-list');
-        function bindRemovers() {
-          listEl.querySelectorAll('[data-sched-rm]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-              workingList.splice(Number(btn.dataset.schedRm), 1);
-              listEl.innerHTML = buildRowsHtml();
-              bindRemovers();
-            });
-          });
-        }
-        bindRemovers();
-        bodyEl.querySelector('#sched-add-ex-btn').addEventListener('click', () => {
-          const exId = bodyEl.querySelector('#sched-ex-pick').value;
-          const found = state.exercises.find((e) => e.id === exId);
-          if (found) {
-            workingList.push({ scheduleId: generateId('planex'), exerciseId: found.id, name: found.name, equipment: found.equipment, defaultSets: 3, defaultReps: 10 });
-            listEl.innerHTML = buildRowsHtml();
-            bindRemovers();
-          }
-        });
-      }
-    });
-  }
-
-
   function renderExerciseLibrary() {
-    const query=(document.getElementById('library-search').value||'').trim().toLowerCase();
-    const view=uiState.libraryView||'all', muscle=uiState.libraryMuscle||'';
-    const list=state.exercises.filter((ex)=>{if(query&&!String(ex.name||'').toLowerCase().includes(query))return false;if(view==='favorites'&&!ex.favorite)return false;if(muscle&&ex.muscleGroup!==muscle)return false;return true;});
-    document.getElementById('library-search-clear').classList.toggle('hidden',!query);
-    document.querySelectorAll('[data-library-view]').forEach((b)=>{const active=b.dataset.libraryView===view;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;});
-    const libraryPanel=document.getElementById('exercise-library-list');
-    if(libraryPanel){libraryPanel.setAttribute('role','tabpanel');libraryPanel.setAttribute('tabindex','0');libraryPanel.setAttribute('aria-labelledby',view==='favorites'?'library-view-favorites-tab':'library-view-all-tab');}
-    const groups=document.getElementById('library-muscle-groups');
-    groups.innerHTML='<button type="button" class="muscle-chip '+(!muscle?'active':'')+'" data-muscle="">All groups</button>'+MUSCLE_GROUPS.map((g)=>'<button type="button" class="muscle-chip '+(muscle===g?'active':'')+'" data-muscle="'+esc(g)+'">'+esc(g)+'</button>').join('');
-    groups.querySelectorAll('[data-muscle]').forEach((b)=>b.addEventListener('click',()=>{uiState.libraryMuscle=b.dataset.muscle;renderExerciseLibrary();}));
-    const container=document.getElementById('exercise-library-list');
-    if (!list.length) {
+    const query = (document.getElementById('library-search').value || '').trim().toLowerCase();
+    const view = uiState.libraryView || 'all';
+    const muscle = uiState.libraryMuscle || '';
+    const exercises = state.exercises.filter((exercise) => {
+      if (query && !String(exercise.name || '').toLowerCase().includes(query)) return false;
+      if (view === 'favorites' && !exercise.favorite) return false;
+      if (muscle && exercise.muscleGroup !== muscle) return false;
+      return true;
+    });
+    document.getElementById('library-search-clear').classList.toggle('hidden', !query);
+    document.querySelectorAll('[data-library-view]').forEach((button) => {
+      const active = button.dataset.libraryView === view;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+    });
+    const libraryPanel = document.getElementById('exercise-library-list');
+    if (libraryPanel) {
+      libraryPanel.setAttribute('role', 'tabpanel');
+      libraryPanel.setAttribute('tabindex', '0');
+      libraryPanel.setAttribute('aria-labelledby', view === 'favorites' ? 'library-view-favorites-tab' : 'library-view-all-tab');
+    }
+    const groups = document.getElementById('library-muscle-groups');
+    groups.innerHTML =
+      '<button type="button" class="muscle-chip ' + (!muscle ? 'active' : '') + '" data-muscle="">All groups</button>' +
+      MUSCLE_GROUPS.map((group) =>
+        '<button type="button" class="muscle-chip ' + (muscle === group ? 'active' : '') +
+        '" data-muscle="' + esc(group) + '">' + esc(group) + '</button>'
+      ).join('');
+    groups.querySelectorAll('[data-muscle]').forEach((button) => {
+      button.addEventListener('click', () => {
+        uiState.libraryMuscle = button.dataset.muscle;
+        renderExerciseLibrary();
+      });
+    });
+    const container = document.getElementById('exercise-library-list');
+    if (!exercises.length) {
       let message = 'No exercises match "' + esc(query) + '".';
       if (!query && view === 'favorites') message = 'No favourites yet. Tap the star on an exercise to add it.';
       else if (!query && muscle) message = 'No exercises in this muscle group yet.';
@@ -2110,50 +2017,328 @@
       container.innerHTML = '<div class="empty-state">' + message +
         (canClear ? '<div class="form-actions"><button type="button" class="btn btn-secondary btn-sm" id="library-clear-filters">Clear filters</button></div>' : '') +
         '</div>';
-      const clear = document.getElementById('library-clear-filters');
-      if (clear) clear.addEventListener('click', () => {
-        document.getElementById('library-search').value = '';
-        uiState.libraryMuscle = '';
-        uiState.libraryView = 'all';
-        renderExerciseLibrary();
-      });
+      const clearButton = document.getElementById('library-clear-filters');
+      if (clearButton) {
+        clearButton.addEventListener('click', () => {
+          document.getElementById('library-search').value = '';
+          uiState.libraryMuscle = '';
+          uiState.libraryView = 'all';
+          renderExerciseLibrary();
+        });
+      }
       return;
     }
-    container.innerHTML='<div class="exercise-library-grid">'+list.map((ex)=>{const photo=ex.demoPhoto?'<img data-exercise-image="'+esc(ex.id)+'" alt="'+esc(ex.name)+' demonstration" loading="lazy">':'<div class="exercise-photo-placeholder"><span>GYMLOG</span><small>Exercise photo</small></div>';return '<article class="exercise-library-item"><button type="button" class="exercise-card-main" data-ex-open="'+esc(ex.id)+'"><div class="exercise-card-photo">'+photo+'</div><div class="exercise-card-copy"><strong>'+esc(ex.name)+'</strong><span>'+esc(ex.muscleGroup||'Uncategorised')+'</span><small>'+esc(ex.equipment||'Equipment not specified')+'</small></div></button><button type="button" class="exercise-favorite-btn '+(ex.favorite?'is-favorite':'')+'" data-ex-fav="'+esc(ex.id)+'" aria-label="'+(ex.favorite?'Remove from':'Add to')+' favourites" aria-pressed="'+String(Boolean(ex.favorite))+'">★</button></article>';}).join('')+'</div>';
-    container.querySelectorAll('[data-exercise-image]').forEach((img) => {
-      const exercise = list.find((item) => item.id === img.dataset.exerciseImage);
-      if (exercise && exercise.demoPhoto) img.src = exercise.demoPhoto;
+    container.innerHTML = '<div class="exercise-library-grid">' + exercises.map((exercise) => {
+      const photo = exercise.demoPhoto
+        ? '<img data-exercise-image="' + esc(exercise.id) + '" alt="' + esc(exercise.name) + ' demonstration" loading="lazy">'
+        : '<div class="exercise-photo-placeholder"><span>GYMLOG</span><small>Exercise photo</small></div>';
+      return '<article class="exercise-library-item">' +
+        '<button type="button" class="exercise-card-main" data-ex-open="' + esc(exercise.id) + '">' +
+          '<div class="exercise-card-photo">' + photo + '</div>' +
+          '<div class="exercise-card-copy"><strong>' + esc(exercise.name) + '</strong>' +
+            '<span>' + esc(exercise.muscleGroup || 'Uncategorised') + '</span>' +
+            '<small>' + esc(exercise.equipment || 'Equipment not specified') + '</small></div>' +
+        '</button>' +
+        '<button type="button" class="exercise-favorite-btn ' + (exercise.favorite ? 'is-favorite' : '') +
+          '" data-ex-fav="' + esc(exercise.id) + '" aria-label="' +
+          (exercise.favorite ? 'Remove from' : 'Add to') + ' favourites" aria-pressed="' +
+          String(Boolean(exercise.favorite)) + '">★</button>' +
+      '</article>';
+    }).join('') + '</div>';
+    container.querySelectorAll('[data-exercise-image]').forEach((image) => {
+      const exercise = exercises.find((item) => item.id === image.dataset.exerciseImage);
+      if (exercise && exercise.demoPhoto) image.src = exercise.demoPhoto;
     });
-    container.querySelectorAll('[data-ex-open]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exOpen);if(ex)openExerciseDetail(ex);}));
-    container.querySelectorAll('[data-ex-fav]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exFav);if(!ex)return;const previous=ex.favorite;ex.favorite=!ex.favorite;const result=saveState();if(!result.ok)ex.favorite=previous;renderExerciseLibrary();}));
+    container.querySelectorAll('[data-ex-open]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const exercise = state.exercises.find((item) => item.id === button.dataset.exOpen);
+        if (exercise) openExerciseDetail(exercise);
+      });
+    });
+    container.querySelectorAll('[data-ex-fav]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const exercise = state.exercises.find((item) => item.id === button.dataset.exFav);
+        if (!exercise) return;
+        const previous = exercise.favorite;
+        exercise.favorite = !exercise.favorite;
+        const result = saveState();
+        if (!result.ok) exercise.favorite = previous;
+        renderExerciseLibrary();
+      });
+    });
   }
-  function openExerciseDetail(ex) {
-    const photo = ex.demoPhoto
+  function openExerciseDetail(exercise) {
+    const photo = exercise.demoPhoto
       ? '<div class="exercise-detail-photo" id="exercise-detail-photo-slot"></div>'
       : '<div class="exercise-detail-photo exercise-photo-placeholder"><span>GYMLOG</span><small>Exercise photo not available yet</small></div>';
-    const steps=Array.isArray(ex.instructions)&&ex.instructions.length?ex.instructions:['Set up in a stable position and brace before starting.','Move through a comfortable range with controlled technique.','Return slowly and repeat without using momentum.'];
-    const mistakes=Array.isArray(ex.commonMistakes)&&ex.commonMistakes.length?ex.commonMistakes:['Using momentum','Losing control of the movement','Using a load that is too heavy'];
-    const safety=Array.isArray(ex.safetyTips)&&ex.safetyTips.length?ex.safetyTips:['Start with a manageable load','Use a pain-free range of motion','Stop if you feel sharp pain'];
-    openModal({title:ex.name,bodyHtml:photo+'<div class="exercise-detail-meta"><span>'+esc(ex.equipment||'Equipment not specified')+'</span><span>'+esc(ex.muscleGroup||'Uncategorised')+'</span></div>'+(ex.description?'<p>'+esc(ex.description)+'</p>':'')+'<h3>How to perform</h3><ol class="exercise-guide-list">'+steps.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ol><h3>Common mistakes</h3><ul class="exercise-guide-list">'+mistakes.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ul><h3>Safety tips</h3><ul class="exercise-guide-list">'+safety.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ul>'+(ex.custom?'<div class="exercise-detail-actions"><button type="button" class="btn btn-secondary" id="exercise-edit-detail">Edit exercise</button><button type="button" class="btn btn-ghost" id="exercise-delete-detail">Delete</button></div>':''),
-      footerButtons:[{label:ex.favorite?'★ Favourited':'☆ Add to favourites',className:'btn-secondary',onClick:()=>{const previous=ex.favorite;ex.favorite=!ex.favorite;const result=saveState();if(!result.ok){ex.favorite=previous;return;}closeModal(true);renderExerciseLibrary();}},{label:'Add to schedule',className:'btn-primary',onClick:()=>{closeModal();openAddExerciseToSchedule(ex);}}],
-      onOpen:(body)=>{const slot=body.querySelector('#exercise-detail-photo-slot');if(slot){const img=document.createElement('img');img.className='exercise-detail-photo';img.alt=ex.name+' demonstration';img.src=ex.demoPhoto;slot.replaceWith(img);}const edit=body.querySelector('#exercise-edit-detail');if(edit)edit.addEventListener('click',()=>{closeModal();openCustomExerciseModal(ex);});const del=body.querySelector('#exercise-delete-detail');if(del)del.addEventListener('click',()=>{closeModal();deleteCustomExercise(ex);});}
+    const steps = Array.isArray(exercise.instructions) && exercise.instructions.length
+      ? exercise.instructions
+      : ['Set up in a stable position and brace before starting.', 'Move through a comfortable range of motion with controlled technique.', 'Return slowly and repeat without using momentum.'];
+    const mistakes = Array.isArray(exercise.commonMistakes) && exercise.commonMistakes.length
+      ? exercise.commonMistakes
+      : ['Using momentum', 'Losing control of the movement', 'Using a load that is too heavy'];
+    const safety = Array.isArray(exercise.safetyTips) && exercise.safetyTips.length
+      ? exercise.safetyTips
+      : ['Start with a manageable load', 'Use a pain-free range of motion', 'Stop if you feel sharp pain'];
+    const listItems = (items) => items.map((item) => '<li>' + esc(item) + '</li>').join('');
+    const bodyHtml = photo +
+      '<div class="exercise-detail-meta"><span>' + esc(exercise.equipment || 'Equipment not specified') +
+      '</span><span>' + esc(exercise.muscleGroup || 'Uncategorised') + '</span></div>' +
+      (exercise.description ? '<p>' + esc(exercise.description) + '</p>' : '') +
+      '<h3>How to perform</h3><ol class="exercise-guide-list">' + listItems(steps) + '</ol>' +
+      '<h3>Common mistakes</h3><ul class="exercise-guide-list">' + listItems(mistakes) + '</ul>' +
+      '<h3>Safety tips</h3><ul class="exercise-guide-list">' + listItems(safety) + '</ul>' +
+      (exercise.custom
+        ? '<div class="exercise-detail-actions"><button type="button" class="btn btn-secondary" id="exercise-edit-detail">Edit exercise</button>' +
+          '<button type="button" class="btn btn-ghost" id="exercise-delete-detail">Delete</button></div>'
+        : '');
+    openModal({
+      title: exercise.name,
+      bodyHtml,
+      footerButtons: [
+        {
+          label: exercise.favorite ? '★ Favourited' : '☆ Add to favourites',
+          className: 'btn-secondary',
+          onClick: () => {
+            const previous = exercise.favorite;
+            exercise.favorite = !exercise.favorite;
+            const result = saveState();
+            if (!result.ok) {
+              exercise.favorite = previous;
+              return;
+            }
+            closeModal(true);
+            renderExerciseLibrary();
+          }
+        },
+        {
+          label: 'Add to schedule',
+          className: 'btn-primary',
+          onClick: () => {
+            closeModal();
+            openAddExerciseToSchedule(exercise);
+          }
+        }
+      ],
+      onOpen: (body) => {
+        const photoSlot = body.querySelector('#exercise-detail-photo-slot');
+        if (photoSlot) {
+          const image = document.createElement('img');
+          image.className = 'exercise-detail-photo';
+          image.alt = exercise.name + ' demonstration';
+          image.src = exercise.demoPhoto;
+          photoSlot.replaceWith(image);
+        }
+        const editButton = body.querySelector('#exercise-edit-detail');
+        if (editButton) editButton.addEventListener('click', () => {
+          closeModal();
+          openCustomExerciseModal(exercise);
+        });
+        const deleteButton = body.querySelector('#exercise-delete-detail');
+        if (deleteButton) deleteButton.addEventListener('click', () => {
+          closeModal();
+          deleteCustomExercise(exercise);
+        });
+      }
     });
   }
-  function openAddExerciseToSchedule(ex) {
-    openModal({title:'Add to weekly schedule',bodyHtml:'<div class="form-stack"><div class="form-group"><label for="library-add-day">Weekday</label><select id="library-add-day">'+WEEKDAYS.map((d)=>'<option value="'+d.id+'">'+d.name+'</option>').join('')+'</select></div><div class="form-row-2"><div class="form-group"><label for="library-add-sets">Sets</label><input id="library-add-sets" type="number" min="1" max="20" value="3"></div><div class="form-group"><label for="library-add-reps">Reps</label><input id="library-add-reps" type="number" min="1" max="100" value="10"></div></div></div>',
-      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:'Add exercise',className:'btn-primary',onClick:()=>{const day=document.getElementById('library-add-day').value,sets=Number(document.getElementById('library-add-sets').value),reps=Number(document.getElementById('library-add-reps').value);if(!Number.isInteger(sets)||sets<1||sets>20||!Number.isInteger(reps)||reps<1||reps>100){showToast('Enter valid sets and reps.',true);return;}const plan=state.schedule[day]||(state.schedule[day]={title:'',exercises:[]});const entry={scheduleId:generateId('planex'),exerciseId:ex.id,name:ex.name,equipment:ex.equipment||'',defaultSets:sets,defaultReps:reps};plan.exercises.push(entry);const result=saveState();if(!result.ok){plan.exercises.pop();return;}closeModal(true);renderWorkoutSchedule();renderHome();showToast(ex.name+' added to '+getWeekdayName(day)+'.');}}]});
-  }
-  function deleteCustomExercise(ex) {
-    if(!ex||!ex.custom)return;
-    confirmAction({title:'Delete custom exercise',message:'Delete "'+esc(ex.name)+'" from the library and remove it from all weekly and date-specific schedules? Existing workout history is preserved.',confirmLabel:'Delete exercise',danger:true,onConfirm:()=>{const previousExercises=state.exercises;const previousSchedule=JSON.parse(JSON.stringify(state.schedule));const previousOverrides=JSON.parse(JSON.stringify(state.workoutOverrides));state.exercises=state.exercises.filter((x)=>x.id!==ex.id);[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>{p.exercises=(p.exercises||[]).filter((x)=>x.exerciseId!==ex.id&&x.name!==ex.name);}));const result=saveState();if(!result.ok){state.exercises=previousExercises;state.schedule=previousSchedule;state.workoutOverrides=previousOverrides;return;}renderWorkouts();renderHome();showToast('Custom exercise deleted from the library and schedules.');}});
-  }
-  function openCustomExerciseModal(existing=null) {
-    let pendingPhoto=existing?(existing.demoPhoto||''):'';
-    openModal({title:existing?'Edit custom exercise':'Add custom exercise',bodyHtml:'<form class="form-stack" onsubmit="return false"><div class="form-group"><label for="ce-name">Exercise name *</label><input type="text" id="ce-name" value="'+esc(existing?existing.name:'')+'" placeholder="e.g. Bulgarian Split Squat" required></div><div class="form-group"><label for="ce-muscle">Muscle group *</label><select id="ce-muscle" required><option value="">Choose muscle group</option>'+MUSCLE_GROUPS.map((g)=>'<option value="'+esc(g)+'" '+(existing&&existing.muscleGroup===g?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-eq">Equipment (optional)</label><select id="ce-eq"><option value="">Not specified</option>'+EQUIPMENT_TYPES.map((t)=>'<option value="'+esc(t)+'" '+(existing&&existing.equipment===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-instructions">Instructions (optional, one step per line)</label><textarea id="ce-instructions" rows="4">'+esc((existing&&existing.instructions||[]).join('\n'))+'</textarea></div><div class="form-group"><label for="ce-photo">Demonstration photo (optional)</label><input type="file" id="ce-photo" accept="image/jpeg,image/png,image/webp,image/gif"><div id="ce-photo-preview" class="custom-photo-preview">No photo selected</div><button type="button" id="ce-photo-remove" class="btn btn-ghost btn-sm">Remove photo</button></div></form>',
-      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split(/\r?\n/).map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});const result=saveState();if(!result.ok)return;closeModal(true);renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');const showPreview=()=>{preview.textContent='';if(!pendingPhoto){preview.textContent='No photo selected';return;}const img=document.createElement('img');img.alt='Exercise photo preview';img.src=pendingPhoto;preview.appendChild(img);};showPreview();body.querySelector('#ce-photo').addEventListener('change',async(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;try{pendingPhoto=await compressImageFile(file,720,0.72);showPreview();}catch(err){showToast(err.message||'Choose a valid image file.',true);}});body.querySelector('#ce-photo-remove').setAttribute('data-modal-dirty','true');body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';showPreview();});}
+  function openAddExerciseToSchedule(exercise) {
+    const dayOptions = WEEKDAYS.map((day) => '<option value="' + day.id + '">' + day.name + '</option>').join('');
+    openModal({
+      title: 'Add to weekly schedule',
+      bodyHtml: '<div class="form-stack">' +
+        '<div class="form-group"><label for="library-add-day">Weekday</label><select id="library-add-day">' + dayOptions + '</select></div>' +
+        '<div class="form-row-2">' +
+          '<div class="form-group"><label for="library-add-sets">Sets</label><input id="library-add-sets" type="number" min="1" max="20" value="3"></div>' +
+          '<div class="form-group"><label for="library-add-reps">Reps</label><input id="library-add-reps" type="number" min="1" max="100" value="10"></div>' +
+        '</div></div>',
+      footerButtons: [
+        { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
+        {
+          label: 'Add exercise',
+          className: 'btn-primary',
+          onClick: () => {
+            const day = document.getElementById('library-add-day').value;
+            const sets = Number(document.getElementById('library-add-sets').value);
+            const reps = Number(document.getElementById('library-add-reps').value);
+            if (!Number.isInteger(sets) || sets < 1 || sets > 20 || !Number.isInteger(reps) || reps < 1 || reps > 100) {
+              showToast('Enter valid sets and reps.', true);
+              return;
+            }
+            const existingPlan = state.schedule[day];
+            const plan = existingPlan || (state.schedule[day] = { title: '', exercises: [] });
+            const entry = {
+              scheduleId: generateId('planex'),
+              exerciseId: exercise.id,
+              name: exercise.name,
+              equipment: exercise.equipment || '',
+              defaultSets: sets,
+              defaultReps: reps
+            };
+            plan.exercises.push(entry);
+            const result = saveState();
+            if (!result.ok) {
+              plan.exercises.pop();
+              if (!existingPlan) delete state.schedule[day];
+              return;
+            }
+            closeModal(true);
+            renderWorkoutSchedule();
+            renderHome();
+            showToast(exercise.name + ' added to ' + getWeekdayName(day) + '.');
+          }
+        }
+      ]
     });
   }
-
+  function deleteCustomExercise(exercise) {
+    if (!exercise || !exercise.custom) return;
+    confirmAction({
+      title: 'Delete custom exercise',
+      message: 'Delete "' + esc(exercise.name) + '" from the library and remove it from all weekly and date-specific schedules? Existing workout history is preserved.',
+      confirmLabel: 'Delete exercise',
+      danger: true,
+      onConfirm: () => {
+        const previousExercises = state.exercises;
+        const previousSchedule = JSON.parse(JSON.stringify(state.schedule));
+        const previousOverrides = JSON.parse(JSON.stringify(state.workoutOverrides));
+        state.exercises = state.exercises.filter((item) => item.id !== exercise.id);
+        [state.schedule, state.workoutOverrides].forEach((plans) => {
+          Object.values(plans || {}).forEach((plan) => {
+            plan.exercises = (plan.exercises || []).filter((item) =>
+              item.exerciseId !== exercise.id && item.name !== exercise.name
+            );
+          });
+        });
+        const result = saveState();
+        if (!result.ok) {
+          state.exercises = previousExercises;
+          state.schedule = previousSchedule;
+          state.workoutOverrides = previousOverrides;
+          return;
+        }
+        renderWorkouts();
+        renderHome();
+        showToast('Custom exercise deleted from the library and schedules.');
+      }
+    });
+  }
+  function openCustomExerciseModal(existing = null) {
+    let pendingPhoto = existing ? (existing.demoPhoto || '') : '';
+    const muscleOptions = MUSCLE_GROUPS.map((group) =>
+      '<option value="' + esc(group) + '" ' + (existing && existing.muscleGroup === group ? 'selected' : '') + '>' + esc(group) + '</option>'
+    ).join('');
+    const equipmentOptions = EQUIPMENT_TYPES.map((equipment) =>
+      '<option value="' + esc(equipment) + '" ' + (existing && existing.equipment === equipment ? 'selected' : '') + '>' + esc(equipment) + '</option>'
+    ).join('');
+    const bodyHtml = '<form class="form-stack" onsubmit="return false">' +
+      '<div class="form-group"><label for="ce-name">Exercise name *</label><input type="text" id="ce-name" value="' +
+        esc(existing ? existing.name : '') + '" placeholder="e.g. Bulgarian Split Squat" required></div>' +
+      '<div class="form-group"><label for="ce-muscle">Muscle group *</label><select id="ce-muscle" required><option value="">Choose muscle group</option>' +
+        muscleOptions + '</select></div>' +
+      '<div class="form-group"><label for="ce-eq">Equipment (optional)</label><select id="ce-eq"><option value="">Not specified</option>' +
+        equipmentOptions + '</select></div>' +
+      '<div class="form-group"><label for="ce-instructions">Instructions (optional, one step per line)</label><textarea id="ce-instructions" rows="4">' +
+        esc((existing && existing.instructions || []).join('\n')) + '</textarea></div>' +
+      '<div class="form-group"><label for="ce-photo">Demonstration photo (optional)</label>' +
+        '<input type="file" id="ce-photo" accept="image/jpeg,image/png,image/webp,image/gif">' +
+        '<div id="ce-photo-preview" class="custom-photo-preview">No photo selected</div>' +
+        '<button type="button" id="ce-photo-remove" class="btn btn-ghost btn-sm">Remove photo</button></div></form>';
+    openModal({
+      title: existing ? 'Edit custom exercise' : 'Add custom exercise',
+      bodyHtml,
+      footerButtons: [
+        { label: 'Cancel', className: 'btn-secondary', onClick: closeModal },
+        {
+          label: existing ? 'Save changes' : 'Add exercise',
+          className: 'btn-primary',
+          onClick: () => {
+            const name = document.getElementById('ce-name').value.trim();
+            const muscleGroup = document.getElementById('ce-muscle').value;
+            const equipment = document.getElementById('ce-eq').value;
+            if (!name || !muscleGroup) {
+              showToast('Exercise name and muscle group are required.', true);
+              return;
+            }
+            const instructions = document.getElementById('ce-instructions').value
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter(Boolean);
+            const previousState = JSON.parse(JSON.stringify(state));
+            const existingId = existing && existing.id;
+            if (existing) {
+              const oldName = existing.name;
+              Object.assign(existing, { name, muscleGroup, equipment, instructions, demoPhoto: pendingPhoto });
+              [state.schedule, state.workoutOverrides].forEach((plans) => {
+                Object.values(plans || {}).forEach((plan) => {
+                  (plan.exercises || []).forEach((item) => {
+                    if (item.exerciseId === existing.id || (!item.exerciseId && item.name === oldName)) {
+                      item.exerciseId = existing.id;
+                      item.name = name;
+                      item.equipment = equipment;
+                    }
+                  });
+                });
+              });
+            } else {
+              state.exercises.push({
+                id: generateId('ex'),
+                name,
+                muscleGroup,
+                equipment,
+                custom: true,
+                favorite: false,
+                instructions,
+                demoPhoto: pendingPhoto,
+                commonMistakes: [],
+                safetyTips: []
+              });
+            }
+            const result = saveState();
+            if (!result.ok) {
+              state = previousState;
+              if (existingId) existing = state.exercises.find((item) => item.id === existingId) || null;
+              return;
+            }
+            closeModal(true);
+            renderWorkouts();
+            renderHome();
+            showToast(existing ? 'Exercise updated.' : 'Custom exercise added.');
+          }
+        }
+      ],
+      onOpen: (body) => {
+        const preview = body.querySelector('#ce-photo-preview');
+        const showPreview = () => {
+          preview.textContent = '';
+          if (!pendingPhoto) {
+            preview.textContent = 'No photo selected';
+            return;
+          }
+          const image = document.createElement('img');
+          image.alt = 'Exercise photo preview';
+          image.src = pendingPhoto;
+          preview.appendChild(image);
+        };
+        showPreview();
+        body.querySelector('#ce-photo').addEventListener('change', async (event) => {
+          const file = event.target.files && event.target.files[0];
+          if (!file) return;
+          try {
+            pendingPhoto = await compressImageFile(file, 720, 0.72);
+            showPreview();
+          } catch (err) {
+            showToast(err.message || 'Choose a valid image file.', true);
+          }
+        });
+        body.querySelector('#ce-photo-remove').setAttribute('data-modal-dirty', 'true');
+        body.querySelector('#ce-photo-remove').addEventListener('click', () => {
+          pendingPhoto = '';
+          showPreview();
+        });
+      }
+    });
+  }
   // -------------------- SECTION 4: PROGRESS & ANALYTICS --------------------
 
   function getAgeFromDateOfBirth(dateOfBirth, todayISO = getTodayISO()) {
@@ -2202,54 +2387,6 @@
     const dates = [];
     for (let i = days - 1; i >= 0; i--) dates.push(shiftISODate(endISO, -i));
     return dates;
-  }
-
-  function bucketSeries(dates, rawValues, granularity) {
-    if (granularity === 'daily') {
-      return {
-        labels: dates.map((d) => formatShortDate(d)),
-        values: rawValues
-      };
-    }
-    const buckets = new Map();
-    dates.forEach((d, idx) => {
-      const dt = parseISODate(d);
-      if (!dt) return;
-      let key;
-      let label;
-      if (granularity === 'weekly') {
-        const day = dt.getDay();
-        const diff = (day === 0 ? -6 : 1 - day);
-        const monday = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + diff);
-        key = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
-        label = `Wk ${formatShortDate(key)}`;
-      } else {
-        key = d.slice(0, 7);
-        label = dt.toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
-      }
-      if (!buckets.has(key)) buckets.set(key, { label, vals: [] });
-      const v = rawValues[idx];
-      if (v !== null && v !== undefined && Number.isFinite(Number(v))) {
-        buckets.get(key).vals.push(Number(v));
-      }
-    });
-
-    const labels = [];
-    const values = [];
-    buckets.forEach((b) => {
-      labels.push(b.label);
-      // Average ONLY over logged entries; missing periods stay null (never fabricated as 0)
-      values.push(b.vals.length > 0 ? roundNum(b.vals.reduce((a, c) => a + c, 0) / b.vals.length, 1) : null);
-    });
-    return { labels, values };
-  }
-
-  function calcPeriodStat(values, unit = '') {
-    const valid = values.filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v)));
-    if (valid.length === 0) return 'No data';
-    const avg = roundNum(valid.reduce((a, b) => a + b, 0) / valid.length, 1);
-    const latest = roundNum(valid[valid.length - 1], 1);
-    return `Latest: ${latest}${unit} · Avg: ${avg}${unit} (${valid.length} logged)`;
   }
 
   function getProgressDates() {
