@@ -150,14 +150,15 @@ button {
   z-index: 40;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  height: var(--header-height);
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
 }
 
 .header-inner {
   max-width: 1120px;
   margin: 0 auto;
-  height: 100%;
-  padding: 0 16px;
+  height: var(--header-height);
+  padding: 0 max(16px, env(safe-area-inset-left, 0px)) 0 max(16px, env(safe-area-inset-right, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -255,7 +256,7 @@ button {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px 14px calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 28px);
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 28px) max(16px, env(safe-area-inset-left, 0px));
   flex: 1;
 }
 
@@ -1268,7 +1269,7 @@ input:disabled, select:disabled {
     display: none;
   }
   .main-content {
-    padding: 22px 20px 44px;
+    padding: 22px max(20px, env(safe-area-inset-right, 0px)) 44px max(20px, env(safe-area-inset-left, 0px));
   }
   .toast-container {
     bottom: calc(20px + env(safe-area-inset-bottom, 0px));
