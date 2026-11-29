@@ -738,20 +738,43 @@
     }
   }
 
+  let browserOriginStorageEstimate = null;
+  let storageEstimateRequestInFlight = false;
+  let storageEstimateResolved = false;
+
   function getStorageStats() {
-    const fullStr = JSON.stringify(state);
-    const totalBytes = new Blob([fullStr]).size;
-    const photosStr = JSON.stringify(state.photos);
-    const photoBytes = new Blob([photosStr]).size;
+    const serializedState = JSON.stringify(state);
+    const themeValue = state.profile.theme || 'light';
+    // localStorage implementations commonly count UTF-16 code units; this remains an estimate.
+    const totalBytes = (serializedState.length + STORAGE_KEY.length + themeValue.length + THEME_KEY.length) * 2;
+    const photosSerialized = JSON.stringify(state.photos);
+    const photoBytes = photosSerialized.length * 2;
     const pct = Math.min(100, roundNum((totalBytes / STORAGE_BUDGET_BYTES) * 100, 1));
     return {
       totalBytes,
       photoBytes,
       totalKB: roundNum(totalBytes / 1024, 1),
       photoKB: roundNum(photoBytes / 1024, 1),
-      budgetMB: roundNum(STORAGE_BUDGET_BYTES / (1024 * 1024), 1),
-      pct
+      planningReferenceMB: roundNum(STORAGE_BUDGET_BYTES / (1024 * 1024), 1),
+      pct,
+      originEstimate: browserOriginStorageEstimate
     };
+  }
+
+  function refreshBrowserOriginStorageEstimate() {
+    if (storageEstimateResolved || storageEstimateRequestInFlight || !navigator.storage || typeof navigator.storage.estimate !== 'function') return;
+    storageEstimateRequestInFlight = true;
+    navigator.storage.estimate().then((estimate) => {
+      if (estimate && Number.isFinite(estimate.usage) && Number.isFinite(estimate.quota)) {
+        browserOriginStorageEstimate = { usage: estimate.usage, quota: estimate.quota };
+      }
+    }).catch(() => {
+      browserOriginStorageEstimate = null;
+    }).finally(() => {
+      storageEstimateRequestInFlight = false;
+      storageEstimateResolved = true;
+      document.querySelectorAll('#photo-storage-banner, #profile-storage-summary').forEach(renderStorageBanner);
+    });
   }
 
   // -------------------- UI Feedback (Toast & Modal) --------------------
@@ -2341,23 +2364,27 @@
     if (!el) return;
     const stats = getStorageStats();
     let cls = 'storage-banner';
-    let note = 'Local browser storage is healthy.';
+    let note = 'This is an estimate of GymLog localStorage payload size, not a measurement of guaranteed available browser storage.';
     if (stats.pct >= 88) {
       cls += ' crit';
-      note = 'Storage is nearly full. Export a JSON backup and delete older progress photos to avoid losing new entries.';
+      note = 'Estimated data is close to the 5 MB planning reference. Browser limits vary. Export a JSON backup from Profile → Local Data & Backup; delete individual older photos only if you choose.';
     } else if (stats.pct >= 70) {
       cls += ' warn';
-      note = 'Photo storage is approaching browser capacity. Consider exporting a backup soon.';
+      note = 'Estimated data is approaching the 5 MB planning reference, which is not a guaranteed browser limit. Export a JSON backup before adding many more photos.';
     }
+    const origin = stats.originEstimate
+      ? ' Browser origin estimate: ' + roundNum(stats.originEstimate.usage / (1024 * 1024), 2) + ' MB used of ' + roundNum(stats.originEstimate.quota / (1024 * 1024), 2) + ' MB quota (includes other storage for this site).'
+      : ' Browser origin quota estimate is unavailable.';
     el.className = cls;
     el.innerHTML = `
       <div class="flex-between">
-        <strong>Local Storage Usage</strong>
-        <span class="num">${stats.totalKB} KB / ${stats.budgetMB} MB (${stats.pct}%) · Photos: ${stats.photoKB} KB</span>
+        <strong>Estimated Local Storage Usage</strong>
+        <span class="num">${stats.totalKB} KB estimated · Photos: ${stats.photoKB} KB · ${stats.pct}% of ${stats.planningReferenceMB} MB planning reference</span>
       </div>
       <div class="progress-track"><div class="progress-fill ${stats.pct >= 70 ? 'over' : ''}" style="width:${stats.pct}%"></div></div>
-      <div class="metric-sub">${note}</div>
+      <div class="metric-sub">${note}${origin} Export a backup before deleting photos; GymLog never removes existing photos automatically.</div>
     `;
+    refreshBrowserOriginStorageEstimate();
   }
 
   function openPhotoComparisonFullscreen(photoA, photoB) {
@@ -2513,14 +2540,22 @@
         reject(new Error('Choose a valid JPEG, PNG, WebP or GIF image.'));
         return;
       }
+      if (!Number.isFinite(file.size) || file.size <= 0 || file.size > 20 * 1024 * 1024) {
+        reject(new Error('Choose an image smaller than 20 MB.'));
+        return;
+      }
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Could not read image file.'));
       reader.onload = () => {
         const img = new Image();
         img.onerror = () => reject(new Error('Invalid image file.'));
         img.onload = () => {
-          let w = img.width;
-          let h = img.height;
+          if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > 40000000) {
+            reject(new Error('Image dimensions are too large to process safely.'));
+            return;
+          }
+          let w = img.naturalWidth;
+          let h = img.naturalHeight;
           if (w > maxDim || h > maxDim) {
             if (w >= h) {
               h = Math.round((h * maxDim) / w);
@@ -2534,9 +2569,21 @@
           canvas.width = w;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', quality);
-          resolve(dataUrl);
+          if (!ctx) {
+            reject(new Error('Your browser could not prepare this image.'));
+            return;
+          }
+          try {
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            if (!getImageDataUrlParts(dataUrl)) {
+              reject(new Error('The processed image could not be validated.'));
+              return;
+            }
+            resolve(dataUrl);
+          } catch (err) {
+            reject(new Error('The image could not be compressed for browser storage.'));
+          }
         };
         img.src = reader.result;
       };
@@ -2551,7 +2598,7 @@
         <form class="form-stack">
           <div class="form-group">
             <label for="ph-file">Select Photograph</label>
-            <input type="file" id="ph-file" accept="image/*" required>
+            <input type="file" id="ph-file" accept="image/jpeg,image/png,image/webp,image/gif" required>
           </div>
           <div class="form-group">
             <label for="ph-date">Date</label>
