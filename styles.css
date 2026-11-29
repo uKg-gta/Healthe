@@ -1548,3 +1548,34 @@ body.modal-open, body.photo-compare-open { overflow: hidden; }
 @media (min-width: 1000px) {
   .exercise-library-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+
+/* Accessibility: coarse-pointer touch target sizing */
+@media (pointer: coarse) {
+  .btn-icon-sm, .btn-sm, .input-date-compact, .icon-btn,
+  .subtab-btn, .library-view-tab, button.calendar-day {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .btn-icon-sm { width: 44px; height: 44px; }
+  .btn-sm { min-height: 44px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .subtab-btn { min-height: 44px; }
+  .library-view-tab { min-height: 44px; padding-inline: 10px; }
+  button.calendar-day { min-height: 44px; }
+  .muscle-chip { min-height: 44px; display: inline-flex; align-items: center; }
+  .link-btn { position: relative; }
+  .link-btn::after { content: ""; position: absolute; inset: -8px; }
+  .library-clear-btn { width: 30px; height: 30px; }
+  .library-clear-btn::after { content: ""; position: absolute; inset: -8px; }
+  .exercise-favorite-btn { width: 29px; height: 29px; }
+  .exercise-favorite-btn::after { content: ""; position: absolute; inset: -8px; }
+  .library-muscle-groups { gap: 8px; }
+  .date-stepper { gap: 8px; flex-wrap: wrap; }
+  .calendar-month-header { gap: 8px; }
+  .card-header { column-gap: 8px; }
+  .subtab-bar { column-gap: 8px; }
+  .library-view-tabs { gap: 8px; }
+  .exercise-library-item { position: relative; min-width: 0; }
+  .exercise-card-main { padding-right: 42px; }
+}
