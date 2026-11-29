@@ -228,6 +228,75 @@
       .replace(/'/g, '&#39;');
   }
 
+
+  function getImageDataUrlParts(value) {
+    if (typeof value !== 'string' || value.length > 20 * 1024 * 1024) return null;
+    const match = /^data:image\/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value);
+    if (!match) return null;
+    let binary;
+    try {
+      binary = atob(match[2]);
+      if (!binary || btoa(binary) !== match[2]) return null;
+    } catch (err) {
+      return null;
+    }
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const mime = match[1].toLowerCase();
+    const jpeg = mime === 'jpeg' && bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    const png = mime === 'png' && bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((byte, index) => bytes[index] === byte);
+    const gifHeader = bytes.length >= 6 ? String.fromCharCode(...bytes.slice(0, 6)) : '';
+    const gif = mime === 'gif' && (gifHeader === 'GIF87a' || gifHeader === 'GIF89a');
+    const webp = mime === 'webp' && bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+      String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+    return jpeg || png || gif || webp ? { mime: 'image/' + mime, bytes } : null;
+  }
+
+  async function validateImageDataUrl(value) {
+    const parts = getImageDataUrlParts(value);
+    if (!parts) return false;
+    let objectUrl = '';
+    try {
+      objectUrl = URL.createObjectURL(new Blob([parts.bytes], { type: parts.mime }));
+      const image = new Image();
+      image.src = objectUrl;
+      if (typeof image.decode === 'function') await image.decode();
+      else await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error('Image decode failed.'));
+      });
+      return image.naturalWidth > 0 && image.naturalHeight > 0 &&
+        image.naturalWidth <= 10000 && image.naturalHeight <= 10000 &&
+        image.naturalWidth * image.naturalHeight <= 40000000;
+    } catch (err) {
+      return false;
+    } finally {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  async function sanitizeImageRecords(data, rejectInvalid = false) {
+    const candidate = {
+      ...data,
+      exercises: (Array.isArray(data.exercises) ? data.exercises : []).map((exercise) => ({ ...exercise })),
+      photos: []
+    };
+    for (const exercise of candidate.exercises) {
+      if (!exercise.demoPhoto) continue;
+      const builtin = BUILTIN_EXERCISES.find((item) => item.id === exercise.id);
+      if (builtin && exercise.demoPhoto === builtin.demoPhoto) continue;
+      if (!await validateImageDataUrl(exercise.demoPhoto)) {
+        if (rejectInvalid) return { valid: false, error: 'An exercise image is invalid or uses an unsupported image format.' };
+        exercise.demoPhoto = '';
+      }
+    }
+    for (const photo of (Array.isArray(data.photos) ? data.photos : [])) {
+      if (photo && await validateImageDataUrl(photo.dataUrl)) candidate.photos.push({ ...photo });
+      else if (rejectInvalid) return { valid: false, error: 'A progress photo is missing valid JPEG, PNG, WebP or GIF image data.' };
+    }
+    return { valid: true, data: candidate };
+  }
+
   function parseOptionalNumber(val) {
     if (val === '' || val === null || val === undefined) return null;
     const n = Number(val);
@@ -419,7 +488,7 @@
     photoCompareB: ''
   };
 
-  function loadState() {
+  async function loadState() {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -428,14 +497,14 @@
       } else {
         state = createDefaultState();
         const savedTheme = window.localStorage.getItem(THEME_KEY);
-        if (savedTheme === 'dark' || savedTheme === 'light') {
-          state.profile.theme = savedTheme;
-        }
+        if (savedTheme === 'dark' || savedTheme === 'light') state.profile.theme = savedTheme;
       }
     } catch (err) {
       storageAvailable = false;
       state = createDefaultState();
     }
+    const safeImages = await sanitizeImageRecords(state, false);
+    state = safeImages.data;
     applyTheme(state.profile.theme, false);
   }
 
@@ -1703,18 +1772,24 @@
       });
       return;
     }
-    container.innerHTML='<div class="exercise-library-grid">'+list.map((ex)=>{const photo=ex.demoPhoto?'<img src="'+ex.demoPhoto+'" alt="'+esc(ex.name)+' demonstration" loading="lazy">':'<div class="exercise-photo-placeholder"><span>GYMLOG</span><small>Exercise photo</small></div>';return '<article class="exercise-library-item"><button type="button" class="exercise-card-main" data-ex-open="'+esc(ex.id)+'"><div class="exercise-card-photo">'+photo+'</div><div class="exercise-card-copy"><strong>'+esc(ex.name)+'</strong><span>'+esc(ex.muscleGroup||'Uncategorised')+'</span><small>'+esc(ex.equipment||'Equipment not specified')+'</small></div></button><button type="button" class="exercise-favorite-btn '+(ex.favorite?'is-favorite':'')+'" data-ex-fav="'+esc(ex.id)+'" aria-label="'+(ex.favorite?'Remove from':'Add to')+' favourites" aria-pressed="'+String(Boolean(ex.favorite))+'">★</button></article>';}).join('')+'</div>';
+    container.innerHTML='<div class="exercise-library-grid">'+list.map((ex)=>{const photo=ex.demoPhoto?'<img data-exercise-image="'+esc(ex.id)+'" alt="'+esc(ex.name)+' demonstration" loading="lazy">':'<div class="exercise-photo-placeholder"><span>GYMLOG</span><small>Exercise photo</small></div>';return '<article class="exercise-library-item"><button type="button" class="exercise-card-main" data-ex-open="'+esc(ex.id)+'"><div class="exercise-card-photo">'+photo+'</div><div class="exercise-card-copy"><strong>'+esc(ex.name)+'</strong><span>'+esc(ex.muscleGroup||'Uncategorised')+'</span><small>'+esc(ex.equipment||'Equipment not specified')+'</small></div></button><button type="button" class="exercise-favorite-btn '+(ex.favorite?'is-favorite':'')+'" data-ex-fav="'+esc(ex.id)+'" aria-label="'+(ex.favorite?'Remove from':'Add to')+' favourites" aria-pressed="'+String(Boolean(ex.favorite))+'">★</button></article>';}).join('')+'</div>';
+    container.querySelectorAll('[data-exercise-image]').forEach((img) => {
+      const exercise = list.find((item) => item.id === img.dataset.exerciseImage);
+      if (exercise && exercise.demoPhoto) img.src = exercise.demoPhoto;
+    });
     container.querySelectorAll('[data-ex-open]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exOpen);if(ex)openExerciseDetail(ex);}));
     container.querySelectorAll('[data-ex-fav]').forEach((b)=>b.addEventListener('click',()=>{const ex=state.exercises.find((x)=>x.id===b.dataset.exFav);if(!ex)return;ex.favorite=!ex.favorite;saveState();renderExerciseLibrary();}));
   }
   function openExerciseDetail(ex) {
-    const photo=ex.demoPhoto?'<img class="exercise-detail-photo" src="'+ex.demoPhoto+'" alt="'+esc(ex.name)+' demonstration">':'<div class="exercise-detail-photo exercise-photo-placeholder"><span>GYMLOG</span><small>Exercise photo not available yet</small></div>';
+    const photo = ex.demoPhoto
+      ? '<div class="exercise-detail-photo" id="exercise-detail-photo-slot"></div>'
+      : '<div class="exercise-detail-photo exercise-photo-placeholder"><span>GYMLOG</span><small>Exercise photo not available yet</small></div>';
     const steps=Array.isArray(ex.instructions)&&ex.instructions.length?ex.instructions:['Set up in a stable position and brace before starting.','Move through a comfortable range with controlled technique.','Return slowly and repeat without using momentum.'];
     const mistakes=Array.isArray(ex.commonMistakes)&&ex.commonMistakes.length?ex.commonMistakes:['Using momentum','Losing control of the movement','Using a load that is too heavy'];
     const safety=Array.isArray(ex.safetyTips)&&ex.safetyTips.length?ex.safetyTips:['Start with a manageable load','Use a pain-free range of motion','Stop if you feel sharp pain'];
     openModal({title:ex.name,bodyHtml:photo+'<div class="exercise-detail-meta"><span>'+esc(ex.equipment||'Equipment not specified')+'</span><span>'+esc(ex.muscleGroup||'Uncategorised')+'</span></div>'+(ex.description?'<p>'+esc(ex.description)+'</p>':'')+'<h3>How to perform</h3><ol class="exercise-guide-list">'+steps.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ol><h3>Common mistakes</h3><ul class="exercise-guide-list">'+mistakes.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ul><h3>Safety tips</h3><ul class="exercise-guide-list">'+safety.map((x)=>'<li>'+esc(x)+'</li>').join('')+'</ul>'+(ex.custom?'<div class="exercise-detail-actions"><button type="button" class="btn btn-secondary" id="exercise-edit-detail">Edit exercise</button><button type="button" class="btn btn-ghost" id="exercise-delete-detail">Delete</button></div>':''),
       footerButtons:[{label:ex.favorite?'★ Favourited':'☆ Add to favourites',className:'btn-secondary',onClick:()=>{ex.favorite=!ex.favorite;saveState();closeModal(true);renderExerciseLibrary();}},{label:'Add to schedule',className:'btn-primary',onClick:()=>{closeModal();openAddExerciseToSchedule(ex);}}],
-      onOpen:(body)=>{const edit=body.querySelector('#exercise-edit-detail');if(edit)edit.addEventListener('click',()=>{closeModal();openCustomExerciseModal(ex);});const del=body.querySelector('#exercise-delete-detail');if(del)del.addEventListener('click',()=>{closeModal();deleteCustomExercise(ex);});}
+      onOpen:(body)=>{const slot=body.querySelector('#exercise-detail-photo-slot');if(slot){const img=document.createElement('img');img.className='exercise-detail-photo';img.alt=ex.name+' demonstration';img.src=ex.demoPhoto;slot.replaceWith(img);}const edit=body.querySelector('#exercise-edit-detail');if(edit)edit.addEventListener('click',()=>{closeModal();openCustomExerciseModal(ex);});const del=body.querySelector('#exercise-delete-detail');if(del)del.addEventListener('click',()=>{closeModal();deleteCustomExercise(ex);});}
     });
   }
   function openAddExerciseToSchedule(ex) {
@@ -1727,8 +1802,8 @@
   }
   function openCustomExerciseModal(existing=null) {
     let pendingPhoto=existing?(existing.demoPhoto||''):'';
-    openModal({title:existing?'Edit custom exercise':'Add custom exercise',bodyHtml:'<form class="form-stack" onsubmit="return false"><div class="form-group"><label for="ce-name">Exercise name *</label><input type="text" id="ce-name" value="'+esc(existing?existing.name:'')+'" placeholder="e.g. Bulgarian Split Squat" required></div><div class="form-group"><label for="ce-muscle">Muscle group *</label><select id="ce-muscle" required><option value="">Choose muscle group</option>'+MUSCLE_GROUPS.map((g)=>'<option value="'+esc(g)+'" '+(existing&&existing.muscleGroup===g?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-eq">Equipment (optional)</label><select id="ce-eq"><option value="">Not specified</option>'+EQUIPMENT_TYPES.map((t)=>'<option value="'+esc(t)+'" '+(existing&&existing.equipment===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-instructions">Instructions (optional, one step per line)</label><textarea id="ce-instructions" rows="4">'+esc((existing&&existing.instructions||[]).join('\n'))+'</textarea></div><div class="form-group"><label for="ce-photo">Demonstration photo (optional)</label><input type="file" id="ce-photo" accept="image/*"><div id="ce-photo-preview" class="custom-photo-preview">'+(pendingPhoto?'<img src="'+pendingPhoto+'" alt="Exercise photo preview">':'No photo selected')+'</div><button type="button" id="ce-photo-remove" class="btn btn-ghost btn-sm">Remove photo</button></div></form>',
-      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split(/\r?\n/).map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});saveState();closeModal(true);renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');body.querySelector('#ce-photo').addEventListener('change',(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;if(!file.type.startsWith('image/')){showToast('Choose an image file.',true);return;}const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,720/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);pendingPhoto=canvas.toDataURL('image/jpeg',0.72);preview.innerHTML='<img src="'+pendingPhoto+'" alt="Exercise photo preview">';};img.src=reader.result;};reader.readAsDataURL(file);});body.querySelector('#ce-photo-remove').setAttribute('data-modal-dirty','true');body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';preview.textContent='No photo selected';});}
+    openModal({title:existing?'Edit custom exercise':'Add custom exercise',bodyHtml:'<form class="form-stack" onsubmit="return false"><div class="form-group"><label for="ce-name">Exercise name *</label><input type="text" id="ce-name" value="'+esc(existing?existing.name:'')+'" placeholder="e.g. Bulgarian Split Squat" required></div><div class="form-group"><label for="ce-muscle">Muscle group *</label><select id="ce-muscle" required><option value="">Choose muscle group</option>'+MUSCLE_GROUPS.map((g)=>'<option value="'+esc(g)+'" '+(existing&&existing.muscleGroup===g?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-eq">Equipment (optional)</label><select id="ce-eq"><option value="">Not specified</option>'+EQUIPMENT_TYPES.map((t)=>'<option value="'+esc(t)+'" '+(existing&&existing.equipment===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div><div class="form-group"><label for="ce-instructions">Instructions (optional, one step per line)</label><textarea id="ce-instructions" rows="4">'+esc((existing&&existing.instructions||[]).join('\n'))+'</textarea></div><div class="form-group"><label for="ce-photo">Demonstration photo (optional)</label><input type="file" id="ce-photo" accept="image/jpeg,image/png,image/webp,image/gif"><div id="ce-photo-preview" class="custom-photo-preview">No photo selected</div><button type="button" id="ce-photo-remove" class="btn btn-ghost btn-sm">Remove photo</button></div></form>',
+      footerButtons:[{label:'Cancel',className:'btn-secondary',onClick:closeModal},{label:existing?'Save changes':'Add exercise',className:'btn-primary',onClick:()=>{const name=document.getElementById('ce-name').value.trim(),muscleGroup=document.getElementById('ce-muscle').value,equipment=document.getElementById('ce-eq').value;if(!name||!muscleGroup){showToast('Exercise name and muscle group are required.',true);return;}const instructions=document.getElementById('ce-instructions').value.split(/\r?\n/).map((x)=>x.trim()).filter(Boolean);if(existing){const oldName=existing.name;Object.assign(existing,{name,muscleGroup,equipment,instructions,demoPhoto:pendingPhoto});[state.schedule,state.workoutOverrides].forEach((obj)=>Object.values(obj||{}).forEach((p)=>(p.exercises||[]).forEach((x)=>{if(x.exerciseId===existing.id||(!x.exerciseId&&x.name===oldName)){x.exerciseId=existing.id;x.name=name;x.equipment=equipment;}})));}else state.exercises.push({id:generateId('ex'),name,muscleGroup,equipment,custom:true,favorite:false,instructions,demoPhoto:pendingPhoto,commonMistakes:[],safetyTips:[]});saveState();closeModal(true);renderWorkouts();renderHome();showToast(existing?'Exercise updated.':'Custom exercise added.');}}],onOpen:(body)=>{const preview=body.querySelector('#ce-photo-preview');const showPreview=()=>{preview.textContent='';if(!pendingPhoto){preview.textContent='No photo selected';return;}const img=document.createElement('img');img.alt='Exercise photo preview';img.src=pendingPhoto;preview.appendChild(img);};showPreview();body.querySelector('#ce-photo').addEventListener('change',async(ev)=>{const file=ev.target.files&&ev.target.files[0];if(!file)return;try{pendingPhoto=await compressImageFile(file,720,0.72);showPreview();}catch(err){showToast(err.message||'Choose a valid image file.',true);}});body.querySelector('#ce-photo-remove').setAttribute('data-modal-dirty','true');body.querySelector('#ce-photo-remove').addEventListener('click',()=>{pendingPhoto='';showPreview();});}
     });
   }
 
@@ -2032,10 +2107,14 @@
     overlay.className='photo-compare-fullscreen';
     const renderImage=(photo,label)=>photo?`<figure class="photo-compare-full-item">
       <figcaption><strong>${label}</strong><span>${esc(formatDisplayDate(photo.date))}</span>${photo.note?`<small>${esc(photo.note)}</small>`:''}</figcaption>
-      <img src="${photo.dataUrl}" alt="${label} progress photo from ${esc(photo.date)}">
+      <img data-photo-image="${esc(photo.id)}" alt="${label} progress photo from ${esc(photo.date)}">
     </figure>`:'';
     overlay.innerHTML=`<header class="photo-compare-full-header"><div><strong>Photo comparison</strong><span>Full-page view</span></div><button type="button" class="btn btn-secondary btn-sm" data-photo-compare-close>Close</button></header>
       <main class="photo-compare-full-content">${renderImage(photoA,'Earlier / Photo A')}${renderImage(photoB,'Later / Photo B')}</main>`;
+    overlay.querySelectorAll('[data-photo-image]').forEach((img) => {
+      const photo = [photoA, photoB].find((item) => item && item.id === img.dataset.photoImage);
+      if (photo) img.src = photo.dataUrl;
+    });
     document.body.appendChild(overlay);
     document.body.classList.add('photo-compare-open');
     const close=()=>{
@@ -2090,7 +2169,7 @@
       if (!p) return `<div class="empty-state">${label}</div>`;
       return `
         <div class="photo-compare-slot">
-          <img src="${p.dataUrl}" alt="Progress photo on ${esc(p.date)}">
+          <img data-photo-image="${esc(p.id)}" alt="Progress photo on ${esc(p.date)}">
           <div class="photo-meta">
             <strong>${esc(p.date)}</strong>
             ${p.note ? `<div class="metric-sub">${esc(p.note)}</div>` : ''}
@@ -2099,6 +2178,10 @@
       `;
     };
     compareView.innerHTML = `${renderSlot(photoA, 'Photo A')}${renderSlot(photoB, 'Photo B')}${photoA&&photoB?'<div class="photo-compare-actions"><button type="button" class="btn btn-secondary btn-sm" id="photo-compare-fullscreen-btn">Open full-page comparison</button></div>':''}`;
+    compareView.querySelectorAll('[data-photo-image]').forEach((img) => {
+      const photo = [photoA, photoB].find((item) => item && item.id === img.dataset.photoImage);
+      if (photo) img.src = photo.dataUrl;
+    });
     const fullViewButton=document.getElementById('photo-compare-fullscreen-btn');
     if(fullViewButton)fullViewButton.addEventListener('click',()=>openPhotoComparisonFullscreen(photoA,photoB));
 
@@ -2112,7 +2195,7 @@
       const monthLabel = parseISODate(month + '-01').toLocaleDateString(undefined,{month:'long',year:'numeric'});
       return '<section class="photo-month-group"><h3>'+esc(monthLabel)+'</h3><div class="photo-gallery-grid">'+photos.map((p) => `
         <div class="photo-card">
-          <img src="${p.dataUrl}" alt="Progress photo on ${esc(p.date)}" data-photo-view="${esc(p.id)}">
+          <img data-photo-image="${esc(p.id)}" alt="Progress photo on ${esc(p.date)}" data-photo-view="${esc(p.id)}">
           <div class="photo-card-footer">
             <strong class="num photo-date">${esc(formatDisplayDate(p.date))}</strong>
             ${p.note ? `<div class="metric-sub">${esc(p.note)}</div>` : ''}
@@ -2120,6 +2203,10 @@
           </div>
         </div>`).join('')+'</div></section>';
     }).join('');
+    galleryEl.querySelectorAll('[data-photo-image]').forEach((img) => {
+      const photo = sorted.find((item) => item.id === img.dataset.photoImage);
+      if (photo) img.src = photo.dataUrl;
+    });
     galleryEl.querySelectorAll('[data-photo-view]').forEach((img) => {
       img.addEventListener('click', () => {
         const p = state.photos.find((x) => x.id === img.dataset.photoView);
@@ -2127,10 +2214,11 @@
         openModal({
           title: `Progress Photo — ${p.date}`,
           bodyHtml: `
-            <img src="${p.dataUrl}" alt="Progress photo" style="width:100%;max-height:60vh;object-fit:contain;border-radius:var(--radius-sm);">
+            <img id="progress-photo-modal-image" alt="Progress photo" style="width:100%;max-height:60vh;object-fit:contain;border-radius:var(--radius-sm);">
             ${p.note ? `<p class="photo-note">${esc(p.note)}</p>` : ''}
           `,
-          footerButtons: [{ label: 'Close', className: 'btn-primary', onClick: closeModal }]
+          footerButtons: [{ label: 'Close', className: 'btn-primary', onClick: closeModal }],
+          onOpen: (body) => { body.querySelector('#progress-photo-modal-image').src = p.dataUrl; }
         });
       });
     });
@@ -2157,6 +2245,11 @@
 
   function compressImageFile(file, maxDim = 800, quality = 0.72) {
     return new Promise((resolve, reject) => {
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+      if (!file || !allowedTypes.includes(String(file.type || '').toLowerCase())) {
+        reject(new Error('Choose a valid JPEG, PNG, WebP or GIF image.'));
+        return;
+      }
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Could not read image file.'));
       reader.onload = () => {
@@ -2303,24 +2396,22 @@
     }
   }
 
-  function validateBackupPayload(parsed) {
-    if (!parsed || typeof parsed !== 'object') {
+  async function validateBackupPayload(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return { valid: false, error: 'File does not contain a valid JSON object.' };
     }
-    const candidate = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+    const candidate = parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data) ? parsed.data : parsed;
     if (candidate.schemaVersion === undefined && !Array.isArray(candidate.workouts) && !candidate.profile) {
       return { valid: false, error: 'File is not a recognized GymLog backup.' };
     }
-    if (candidate.workouts !== undefined && !Array.isArray(candidate.workouts)) {
-      return { valid: false, error: 'Invalid workouts structure in backup file.' };
-    }
-    if (candidate.weights !== undefined && !Array.isArray(candidate.weights)) {
-      return { valid: false, error: 'Invalid weights structure in backup file.' };
-    }
-    if (candidate.photos !== undefined && !Array.isArray(candidate.photos)) {
-      return { valid: false, error: 'Invalid photos structure in backup file.' };
-    }
-    return { valid: true, data: migrateAndNormalizeData(candidate) };
+    if (candidate.workouts !== undefined && !Array.isArray(candidate.workouts)) return { valid: false, error: 'Invalid workouts structure in backup file.' };
+    if (candidate.weights !== undefined && !Array.isArray(candidate.weights)) return { valid: false, error: 'Invalid weights structure in backup file.' };
+    if (candidate.photos !== undefined && !Array.isArray(candidate.photos)) return { valid: false, error: 'Invalid photos structure in backup file.' };
+    if (candidate.exercises !== undefined && !Array.isArray(candidate.exercises)) return { valid: false, error: 'Invalid exercises structure in backup file.' };
+    let normalized;
+    try { normalized = migrateAndNormalizeData(candidate); }
+    catch (err) { return { valid: false, error: 'Backup data could not be normalized safely.' }; }
+    return sanitizeImageRecords(normalized, true);
   }
 
   function handleImportFileSelected(e) {
@@ -2333,7 +2424,7 @@
       setBackupFeedback('Could not read the selected file.', true);
       showToast('Import failed.', true);
     };
-    reader.onload = () => {
+    reader.onload = async () => {
       let parsed;
       try {
         parsed = JSON.parse(reader.result);
@@ -2343,7 +2434,7 @@
         return;
       }
 
-      const check = validateBackupPayload(parsed);
+      const check = await validateBackupPayload(parsed);
       if (!check.valid) {
         setBackupFeedback(`Import rejected: ${check.error}`, true);
         showToast(check.error, true);
@@ -2630,7 +2721,7 @@
 
   let chartResizeTimer = null;
 
-  function init() {
+  async function init() {
     window.addEventListener('resize', () => {
       window.clearTimeout(chartResizeTimer);
       chartResizeTimer = window.setTimeout(() => renderActiveSection(), 150);
@@ -2639,7 +2730,7 @@
       window.clearTimeout(chartResizeTimer);
       chartResizeTimer = window.setTimeout(() => renderActiveSection(), 150);
     });
-    loadState();
+    await loadState();
     document.getElementById('compare-weekday-select').value = uiState.compareWeekday;
     bindEvents();
     renderActiveSection();
@@ -2649,6 +2740,6 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
-    init();
+    init().catch(() => showToast('GymLog could not finish loading safely.', true));
   }
 })();
