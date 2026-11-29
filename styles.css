@@ -228,7 +228,6 @@ button {
   transition: background 0.15s, color 0.15s;
 }
 
-.nav-btn:hover 
 @media (hover: hover) {
   .nav-btn:hover {
   background: var(--surface-subtle);
@@ -256,7 +255,6 @@ button {
   transition: background 0.15s, border-color 0.15s;
 }
 
-.icon-btn:hover 
 @media (hover: hover) {
   .icon-btn:hover {
   background: var(--surface-subtle);
@@ -419,7 +417,6 @@ button {
   transition: all 0.15s;
 }
 
-.subtab-btn:hover 
 @media (hover: hover) {
   .subtab-btn:hover {
   background: var(--surface-subtle);
@@ -492,7 +489,6 @@ button {
   color: var(--accent-text);
 }
 
-.btn-primary:hover 
 @media (hover: hover) {
   .btn-primary:hover {
   background: var(--accent-hover);
@@ -506,7 +502,6 @@ button {
   color: var(--text);
 }
 
-.btn-secondary:hover 
 @media (hover: hover) {
   .btn-secondary:hover {
   background: var(--surface-hover);
@@ -520,7 +515,6 @@ button {
   color: var(--text-secondary);
 }
 
-.btn-ghost:hover 
 @media (hover: hover) {
   .btn-ghost:hover {
   background: var(--surface-subtle);
@@ -540,7 +534,6 @@ button {
   color: var(--danger);
 }
 
-.btn-danger-outline:hover 
 @media (hover: hover) {
   .btn-danger-outline:hover {
   background: var(--danger-soft);
@@ -562,7 +555,6 @@ button {
   line-height: 1;
 }
 
-.btn-icon-sm:hover 
 @media (hover: hover) {
   .btn-icon-sm:hover {
   background: var(--surface-subtle);
@@ -580,7 +572,6 @@ button {
   padding: 2px 4px;
 }
 
-.link-btn:hover 
 @media (hover: hover) {
   .link-btn:hover {
   text-decoration: underline;
@@ -1220,7 +1211,6 @@ input:disabled, select:disabled {
 .quick-actions-toggle { font-size: var(--fs-xl); line-height:1; font-weight:400; }
 .quick-actions-menu { position:absolute; top:calc(100% + 9px); right:0; z-index:70; width:210px; padding:6px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--shadow-md); display:flex; flex-direction:column; gap:2px; }
 .quick-actions-menu button { display:flex; align-items:center; gap:9px; width:100%; padding:10px 9px; border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text); text-align:left; font-size: var(--fs-sm); }
-.quick-actions-menu button:hover 
 @media (hover: hover) {
   .quick-actions-menu button:hover { background:var(--surface-subtle); }
 }
@@ -1238,7 +1228,6 @@ input:disabled, select:disabled {
 .home-workout-percent { font-size: var(--fs-base); font-variant-numeric:tabular-nums; }
 .home-checklist { display:flex; flex-direction:column; gap:7px; }
 .home-checklist-row { display:flex; align-items:center; gap:11px; min-height:58px; padding:10px 11px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); cursor:pointer; transition:background .15s,border-color .15s; }
-.home-checklist-row:hover 
 @media (hover: hover) {
   .home-checklist-row:hover { background:var(--surface-subtle); }
 }
@@ -1261,7 +1250,6 @@ input:disabled, select:disabled {
 .home-combined-chart { height:220px; }
 .home-metrics-grid { display:grid; grid-template-columns:1fr; gap:12px; }
 .home-metric-card { display:block; width:100%; color:var(--text); text-align:left; cursor:pointer; transition:border-color .15s,transform .15s; }
-.home-metric-card:hover 
 @media (hover: hover) {
   .home-metric-card:hover { border-color:var(--accent); }
 }
@@ -2149,32 +2137,13 @@ button.calendar-day {
   cursor: not-allowed;
   pointer-events: none;
 }
-.btn-danger:hover 
 @media (hover: hover) {
 .btn-danger:hover {
   background: var(--danger-hover);
 }
 }
 
-@media (hover: hover) {
-.btn-primary:not(:disabled):hover {
-  background: var(--accent-hover);
-}
-.btn-secondary:not(:disabled):hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-}
-.btn-ghost:not(:disabled):hover {
-  background: var(--surface-subtle);
-  color: var(--text);
-}
-.btn-danger:not(:disabled):hover {
-  background: var(--danger-hover);
-}
-.btn-danger-outline:not(:disabled):hover {
-  background: var(--danger-soft);
-}
-}
+
 @media (prefers-reduced-motion: no-preference) {
   .btn:active, .icon-btn:active, .btn-icon-sm:active, .nav-btn:active,
 .bottom-nav-btn:active, .subtab-btn:active, .muscle-chip:active {
