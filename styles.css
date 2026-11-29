@@ -2011,7 +2011,14 @@ body.modal-open, body.photo-compare-open {
 
 
 @media (max-width: 859px) {
-  input, select, textarea {
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .input-compact,
+  .select-compact,
+  .input-date-compact,
+  #library-search,
+  .schedule-edit-row input {
     font-size: max(16px, 1rem);
   }
 }
