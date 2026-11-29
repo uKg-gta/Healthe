@@ -3209,14 +3209,10 @@
       document.getElementById('home-dashboard-view').classList.remove('hidden');
     });
 
-    document.querySelectorAll('[data-home-goto]').forEach((card) => {
-      const open = () => navigateTo(card.dataset.homeGoto);
-      card.addEventListener('click', open);
-      card.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          open();
-        }
+    document.querySelectorAll('[data-home-metric]').forEach((card) => {
+      card.addEventListener('click', () => {
+        navigateTo('progress', 'progress-health');
+        renderHealthDetail(card.dataset.homeMetric);
       });
     });
 
