@@ -380,17 +380,11 @@
       exercises: (() => {
         const saved = Array.isArray(raw.exercises)
           ? raw.exercises.filter((e) => e && typeof e === 'object' && !Array.isArray(e)).map((exercise, index) => {
-            const builtinMatch = !exercise.id
-              ? base.exercises.find((item) => item.name === exercise.name)
-              : null;
+            const builtinMatch = !exercise.id ? base.exercises.find((item) => item.name === exercise.name) : null;
             return {
               ...exercise,
-              id: typeof exercise.id === 'string' && exercise.id
-                ? exercise.id
-                : (builtinMatch ? builtinMatch.id : generateId('recovered_ex')),
-              name: typeof exercise.name === 'string' && exercise.name.trim()
-                ? exercise.name
-                : 'Recovered exercise ' + (index + 1),
+              id: typeof exercise.id === 'string' && exercise.id ? exercise.id : (builtinMatch ? builtinMatch.id : generateId('recovered_ex')),
+              name: typeof exercise.name === 'string' && exercise.name.trim() ? exercise.name : 'Recovered exercise ' + (index + 1),
               muscleGroup: exercise.muscleGroup || 'Other',
               custom: exercise.custom === true || !builtinMatch
             };
@@ -861,10 +855,7 @@
 
     if (persist) {
       const result = saveState();
-      if (!result.ok) {
-        state.profile.theme = previousTheme;
-        applyTheme(previousTheme, false);
-      }
+      if (!result.ok) { state.profile.theme = previousTheme; applyTheme(previousTheme, false); }
       renderActiveSection();
       return result;
     }
@@ -2032,33 +2023,42 @@
 
   // -------------------- SECTION 4: PROGRESS & ANALYTICS --------------------
 
+  function isValidISODate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [year, month, day] = value.split('-').map(Number);
+    if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+    const date = new Date(0);
+    date.setHours(0, 0, 0, 0);
+    date.setFullYear(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  }
+
   function getDateWindow(rangeStr) {
     const endISO = getTodayISO();
     if (rangeStr === 'all') {
-      const allDates = [
-        ...state.weights.map((w) => w.date),
-        ...state.workouts.map((w) => w.date),
-        ...Object.keys(state.healthLogs),
-        ...Object.keys(state.workoutChecklists),
-        ...(state.photos || []).map((p) => p.date)
-      ].filter(Boolean).sort();
-      if (allDates.length === 0) return [endISO];
-      const start = allDates[0];
+      let start = endISO;
+      const considerDate = (value) => {
+        if (isValidISODate(value) && value <= endISO && value < start) start = value;
+      };
+      (state.weights || []).forEach((record) => considerDate(record && record.date));
+      (state.workouts || []).forEach((record) => considerDate(record && record.date));
+      Object.keys(state.healthLogs || {}).forEach(considerDate);
+      Object.keys(state.workoutChecklists || {}).forEach(considerDate);
+      (state.photos || []).forEach((record) => considerDate(record && record.date));
+
       const dates = [];
-      let cur = start;
-      let guard = 0;
-      while (cur <= endISO && guard < 1500) {
-        dates.push(cur);
-        cur = shiftISODate(cur, 1);
-        guard++;
+      let current = start;
+      while (current <= endISO) {
+        dates.push(current);
+        const next = shiftISODate(current, 1);
+        if (!isValidISODate(next) || next <= current) break;
+        current = next;
       }
-      return dates;
+      return dates.length ? dates : [endISO];
     }
     const days = Number(rangeStr) || 30;
     const dates = [];
-    for (let i = days - 1; i >= 0; i--) {
-      dates.push(shiftISODate(endISO, -i));
-    }
+    for (let i = days - 1; i >= 0; i--) dates.push(shiftISODate(endISO, -i));
     return dates;
   }
 
