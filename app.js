@@ -1257,10 +1257,12 @@
   // -------------------- Custom Interactive SVG Chart Engine --------------------
 
   const tooltipEl = document.getElementById('chart-tooltip');
+  if (tooltipEl) tooltipEl.setAttribute('aria-hidden', 'true');
 
   function showChartTooltip(evt, html) {
     if (!tooltipEl) return;
     tooltipEl.innerHTML = html;
+    tooltipEl.setAttribute('aria-hidden', 'false');
     tooltipEl.classList.remove('hidden');
     const pad = 12;
     const x = evt.clientX || (evt.touches && evt.touches[0] ? evt.touches[0].clientX : 0);
@@ -1275,7 +1277,10 @@
   }
 
   function hideChartTooltip() {
-    if (tooltipEl) tooltipEl.classList.add('hidden');
+    if (tooltipEl) {
+      tooltipEl.classList.add('hidden');
+      tooltipEl.setAttribute('aria-hidden', 'true');
+    }
   }
 
   /**
@@ -1291,7 +1296,8 @@
       type = 'line',
       targetValue = null,
       emptyMessage = 'No logged data in this date range.',
-      yMinZero = false
+      yMinZero = false,
+      description = ''
     } = config;
 
     const allValidValues = [];
@@ -1390,7 +1396,9 @@
         hitSvg += `<rect class="chart-hit" data-tip="${esc(tip)}" x="${x-slot/2}" y="${padT}" width="${slot}" height="${plotH}" fill="transparent" style="cursor:pointer" />`;
       });
     } else {
-      series.forEach((s) => {
+      series.forEach((s, seriesIndex) => {
+        const dashPatterns = ['', '7 4', '2 3', '9 3 2 3'];
+        const dashAttribute = dashPatterns[seriesIndex % dashPatterns.length];
         let segment=[];
         const flush=()=>{
           if(segment.length>=2){
@@ -1400,7 +1408,7 @@
               const mid=(prev.x+cur.x)/2;
               path += ` C ${mid.toFixed(1)} ${prev.y.toFixed(1)}, ${mid.toFixed(1)} ${cur.y.toFixed(1)}, ${cur.x.toFixed(1)} ${cur.y.toFixed(1)}`;
             }
-            seriesSvg += `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />`;
+            seriesSvg += `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" ${dashAttribute ? 'stroke-dasharray="' + dashAttribute + '"' : ''} />`;
           }
           segment=[];
         };
@@ -1408,7 +1416,16 @@
           if(value===null||value===undefined||!Number.isFinite(Number(value))){flush();return;}
           const point={x:xPos(i),y:yPos(Number(value)),value:Number(value)};
           segment.push(point);
-          seriesSvg += `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="2.5" fill="${s.color}" stroke="var(--surface)" stroke-width="1.4" />`;
+          const marker = seriesIndex % 4;
+          if (marker === 0) {
+            seriesSvg += `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="3" fill="${s.color}" stroke="var(--surface)" stroke-width="1.2" />`;
+          } else if (marker === 1) {
+            seriesSvg += `<rect x="${(point.x-3).toFixed(1)}" y="${(point.y-3).toFixed(1)}" width="6" height="6" fill="${s.color}" stroke="var(--surface)" stroke-width="1" />`;
+          } else if (marker === 2) {
+            seriesSvg += `<path d="M ${point.x.toFixed(1)} ${(point.y-3.8).toFixed(1)} L ${(point.x+3.5).toFixed(1)} ${(point.y+3).toFixed(1)} L ${(point.x-3.5).toFixed(1)} ${(point.y+3).toFixed(1)} Z" fill="${s.color}" stroke="var(--surface)" stroke-width="1" />`;
+          } else {
+            seriesSvg += `<path d="M ${point.x.toFixed(1)} ${(point.y-4).toFixed(1)} L ${(point.x+4).toFixed(1)} ${point.y.toFixed(1)} L ${point.x.toFixed(1)} ${(point.y+4).toFixed(1)} L ${(point.x-4).toFixed(1)} ${point.y.toFixed(1)} Z" fill="${s.color}" stroke="var(--surface)" stroke-width="1" />`;
+          }
           const meta=s.meta&&s.meta[i]?`<br>${esc(s.meta[i])}`:'';
           const tip=`<strong>${esc(labels[i]||'')}</strong><br>${esc(s.name)}: ${roundNum(point.value,1)} ${esc(s.unit||'')}${meta}`;
           hitSvg += `<circle class="chart-hit" data-tip="${esc(tip)}" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="10" fill="transparent" style="cursor:pointer" />`;
@@ -1417,18 +1434,36 @@
       });
     }
 
+    const markerSymbols = ['●', '■', '▲', '◆'];
     const legendHtml = series.length>1
-      ? `<div class="chart-legend">${series.map((s)=>`<span><span class="legend-dot" style="background:${s.color}"></span>${esc(s.name)}</span>`).join('')}</div>`
+      ? `<div class="chart-legend">${series.map((s, index)=>`<span><span aria-hidden="true" style="font-size:12px;line-height:1;color:${s.color}">${markerSymbols[index % markerSymbols.length]}</span><span>${esc(s.name)}</span></span>`).join('')}</div>`
       : '';
-    containerEl.innerHTML = `${legendHtml}<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Chart showing ${esc(series.map(s=>s.name).join(', '))}">
+    const summaryId = (containerEl.id || 'gym-chart') + '-chart-summary';
+    const summaryParts = series.map((item) => {
+      const points = [];
+      item.values.forEach((value, index) => {
+        if (value === null || value === undefined || !Number.isFinite(Number(value))) return;
+        points.push({ value: Number(value), index });
+      });
+      if (!points.length) return item.name + ': no logged values in this period.';
+      const first = points[0], last = points[points.length - 1];
+      const low = points.reduce((best, point) => point.value < best.value ? point : best, points[0]);
+      const high = points.reduce((best, point) => point.value > best.value ? point : best, points[0]);
+      const dateFor = (point) => dates[point.index] ? formatDisplayDate(dates[point.index]) : (labels[point.index] || 'an undated point');
+      const delta = roundNum(last.value - first.value, 1);
+      const trend = points.length < 2 ? 'Only one reading is available, so no trend can be determined.'
+        : Math.abs(delta) < 0.05 ? 'The first and last readings are unchanged.'
+        : 'The trend ' + (delta > 0 ? 'increased' : 'decreased') + ' by ' + Math.abs(delta) + ' ' + (item.unit || '') + ' from first to last reading.';
+      const missing = Math.max(0, Math.max(labels.length, item.values.length) - points.length);
+      const coverage = missing ? points.length + ' of ' + Math.max(labels.length, item.values.length) + ' plotted dates have values; ' + missing + ' are missing.'
+        : points.length + ' plotted values are available.';
+      return item.name + ': ' + coverage + ' First ' + roundNum(first.value, 1) + ' ' + (item.unit || '') + ' on ' + dateFor(first) + '; last ' + roundNum(last.value, 1) + ' ' + (item.unit || '') + ' on ' + dateFor(last) + '. ' + trend + ' Highest ' + roundNum(high.value, 1) + ' on ' + dateFor(high) + '; lowest ' + roundNum(low.value, 1) + ' on ' + dateFor(low) + '.';
+    });
+    const chartDescription = description || 'Trend chart for ' + series.map((item) => item.name).join(', ') + '.';
+    containerEl.innerHTML = `${legendHtml}<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${esc(chartDescription)}" aria-describedby="${summaryId}">
+      <title>${esc(chartDescription)}</title>
       ${gridSvg}${targetSvg}${seriesSvg}${xAxisSvg}${hitSvg}
     </svg>`;
-    const summaryParts = series.map((item) => {
-      const valid = item.values.filter((value) => value !== null && value !== undefined && Number.isFinite(Number(value))).map(Number);
-      if (!valid.length) return item.name + ': no logged values.';
-      return item.name + ': ' + valid.length + ' logged values; range ' + roundNum(Math.min(...valid), 1) + ' to ' + roundNum(Math.max(...valid), 1) + ' ' + (item.unit || '') + '; latest ' + roundNum(valid[valid.length - 1], 1) + ' ' + (item.unit || '') + '.';
-    });
-    const summaryId = (containerEl.id || 'gym-chart') + '-chart-summary';
     const summary = document.createElement('p');
     summary.id = summaryId;
     summary.className = 'sr-only';
@@ -1746,6 +1781,7 @@
   function renderHomeCombinedChart() {
     const data = getHomeTrendSeries(7);
     renderSVGChart(document.getElementById("home-combined-chart"), {
+      description: "Home dashboard comparison of workout completion, water goal progress and sleep goal progress over the last 30 days.",
       labels: data.labels,
       dates: data.dates,
       series: [
@@ -1765,16 +1801,19 @@
     const common = { labels: data.labels, dates: data.dates, type: "line", targetValue: 100, yMinZero: true };
     renderSVGChart(document.getElementById("home-detail-workout-chart"), {
       ...common,
+      description: "Daily workout checklist completion percentage over the last 30 days.",
       series: [{ name: "Workout completion", color: "var(--accent)", values: data.workoutValues, unit: "%" }],
       emptyMessage: "No workout completion records in this period."
     });
     renderSVGChart(document.getElementById("home-detail-water-chart"), {
       ...common,
+      description: "Daily water intake progress toward the target over the last 30 days.",
       series: [{ name: "Water", color: "var(--series-2)", values: data.waterValues, unit: "%" }],
       emptyMessage: "No water records in this period."
     });
     renderSVGChart(document.getElementById("home-detail-sleep-chart"), {
       ...common,
+      description: "Daily sleep duration progress toward the target over the last 30 days.",
       series: [{ name: "Sleep", color: "var(--series-4)", values: data.sleepValues, unit: "%" }],
       emptyMessage: "No sleep records in this period."
     });
@@ -2658,6 +2697,7 @@
       '<div class="stat-box"><div class="stat-label">Health log days</div><div class="metric-value">' + healthDays + '</div></div>' +
       '<div class="stat-box"><div class="stat-label">Weight change</div><div class="metric-value">' + (weightChange === null ? '—' : (weightChange > 0 ? '+' : '') + weightChange + '<span class="metric-unit">' + esc(state.profile.weightUnit) + '</span>') + '</div></div>';
     renderSVGChart(document.getElementById('progress-overview-workout-chart'), {
+      description: "Workout checklist completion on recorded workout days in the selected date range.",
       labels: rows.map((r) => formatShortDate(r.date)),
       dates: rows.map((r) => r.date),
       series: [{ name: 'Workout completion', color: 'var(--accent)', values: rows.map((r) => r.percent), unit: '%' }],
@@ -2687,6 +2727,7 @@
       '<div class="stat-box"><div class="stat-label">Fully completed</div><div class="metric-value">'+completed+'</div></div>' +
       '<div class="stat-box"><div class="stat-label">Marked missed</div><div class="metric-value">'+missed+'</div></div>';
     renderSVGChart(document.getElementById('progress-workout-chart'), {
+      description: "Workout completion percentage for each recorded workout checklist in the selected date range.",
       labels: rows.map((r)=>formatShortDate(r.date)),
       dates: rows.map((r)=>r.date),
       series: [{name:'Completion',color:'var(--accent)',values:rows.map((r)=>r.percent),unit:'%'}],
@@ -2728,6 +2769,7 @@
       const chartValues=dates.map((date)=>{const value=recordMap.has(date)?recordMap.get(date):null;return value===null?null:(key==='water'&&state.profile.waterUnit==='L'?value/1000:value);});
       const target=key==='water'?config.chartTarget:config.target;
       renderSVGChart(document.getElementById('health-'+key+'-chart'),{
+        description: config.label + " history across the selected date range; missing dates indicate no recorded value.",
         labels:dates.map(formatShortDate),
         dates,
         series:[{name:config.label,color:config.color,values:chartValues,unit:config.unit}],
@@ -2752,6 +2794,7 @@
     const recordMap=new Map(records.map((record)=>[record.date,record.value]));
     const chartValues=detailDates.map((date)=>{const value=recordMap.has(date)?recordMap.get(date):null;return value===null?null:(key==='water'&&state.profile.waterUnit==='L'?value/1000:value);});
     renderSVGChart(document.getElementById('health-detail-chart'),{
+      description: config.label + " detailed history across the selected date range; missing dates indicate no recorded value.",
       labels:detailDates.map(formatShortDate),
       dates:detailDates,
       series:[{name:config.label,color:config.color,values:chartValues,unit:config.unit}],
