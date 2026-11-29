@@ -504,9 +504,187 @@
   let recoveryExported = false;
   let recoveryIssues = [];
 
+
+  function validateNestedStoredData(raw) {
+    const issues = [];
+    const isObject = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+    const finiteIn = (value, min, max) => {
+      const number = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() ? Number(value) : NaN);
+      return Number.isFinite(number) && number >= min && number <= max;
+    };
+    const add = (message) => issues.push(message);
+    const validateId = (id, label) => {
+      if (id !== undefined && (typeof id !== 'string' || !id.trim() || id.length > 160)) add(label + ' has an invalid identifier.');
+    };
+    const validatePlan = (plan, label, checkReferences = false, exerciseIds = null) => {
+      if (!isObject(plan)) { add(label + ' must be an object.'); return null; }
+      if (plan.title !== undefined && typeof plan.title !== 'string') add(label + ' title must be text.');
+      if (plan.type !== undefined && !['rest', 'custom'].includes(plan.type)) add(label + ' has an unsupported workout type.');
+      if (plan.exercises !== undefined && !Array.isArray(plan.exercises)) { add(label + ' exercises must be an array.'); return null; }
+      const ids = new Set();
+      (Array.isArray(plan.exercises) ? plan.exercises : []).forEach((exercise, index) => {
+        const rowLabel = label + ' exercise ' + (index + 1);
+        if (!isObject(exercise)) { add(rowLabel + ' must be an object.'); return; }
+        if (exercise.scheduleId !== undefined) {
+          validateId(exercise.scheduleId, rowLabel);
+          if (typeof exercise.scheduleId === 'string' && ids.has(exercise.scheduleId)) add(label + ' contains duplicate exercise identifiers.');
+          if (typeof exercise.scheduleId === 'string') ids.add(exercise.scheduleId);
+        }
+        if (exercise.exerciseId !== undefined && typeof exercise.exerciseId !== 'string') add(rowLabel + ' exercise reference must be text.');
+        if (checkReferences && exercise.exerciseId && exerciseIds && !exerciseIds.has(exercise.exerciseId)) add(rowLabel + ' refers to a missing exercise.');
+        if (exercise.name !== undefined && typeof exercise.name !== 'string') add(rowLabel + ' name must be text.');
+        if (exercise.equipment !== undefined && typeof exercise.equipment !== 'string') add(rowLabel + ' equipment must be text.');
+        if (exercise.defaultSets !== undefined && !finiteIn(exercise.defaultSets, 1, 20)) add(rowLabel + ' sets must be between 1 and 20.');
+        if (exercise.defaultReps !== undefined && !finiteIn(exercise.defaultReps, 1, 100)) add(rowLabel + ' reps must be between 1 and 100.');
+      });
+      return ids;
+    };
+
+    if (!isObject(raw)) return ['Stored data is not a JSON object.'];
+    if (raw.schemaVersion !== undefined && (!Number.isInteger(Number(raw.schemaVersion)) || Number(raw.schemaVersion) < 1 || Number(raw.schemaVersion) > SCHEMA_VERSION)) {
+      add('Backup uses an unsupported schema version.');
+    }
+    if (raw.profile !== undefined) {
+      if (!isObject(raw.profile)) add('Profile must be an object.');
+      else {
+        const profile = raw.profile;
+        if (profile.name !== undefined && typeof profile.name !== 'string') add('Profile name must be text.');
+        if (profile.heightCm !== undefined && profile.heightCm !== null && profile.heightCm !== '' && !finiteIn(profile.heightCm, 50, 260)) add('Profile height must be between 50 and 260 cm.');
+        if (profile.dateOfBirth !== undefined && profile.dateOfBirth !== '' && (!isValidISODate(profile.dateOfBirth) || profile.dateOfBirth > getTodayISO())) add('Profile date of birth must be a valid date that is not in the future.');
+        if (profile.weightUnit !== undefined && !['kg', 'lb'].includes(profile.weightUnit)) add('Profile weight unit must be kg or lb.');
+        if (profile.waterUnit !== undefined && !['ml', 'L'].includes(profile.waterUnit)) add('Profile water unit must be ml or L.');
+        if (profile.theme !== undefined && !['light', 'dark'].includes(profile.theme)) add('Profile theme must be light or dark.');
+      }
+    }
+    if (raw.targets !== undefined) {
+      if (!isObject(raw.targets)) add('Targets must be an object.');
+      else {
+        if (raw.targets.water !== undefined && !finiteIn(raw.targets.water, 1, 20000)) add('Daily water target must be between 1 and 20,000 ml.');
+        if (raw.targets.sleep !== undefined && !finiteIn(raw.targets.sleep, 0.5, 24)) add('Daily sleep target must be between 0.5 and 24 hours.');
+        if (raw.targets.steps !== undefined && !finiteIn(raw.targets.steps, 1, 200000)) add('Daily steps target must be between 1 and 200,000.');
+      }
+    }
+
+    const exerciseIds = new Set(BUILTIN_EXERCISES.map((exercise) => exercise.id));
+    if (raw.exercises !== undefined && !Array.isArray(raw.exercises)) add('Exercises must be an array.');
+    if (Array.isArray(raw.exercises)) {
+      const seen = new Set();
+      raw.exercises.forEach((exercise, index) => {
+        const label = 'Exercise ' + (index + 1);
+        if (!isObject(exercise)) { add(label + ' must be an object.'); return; }
+        validateId(exercise.id, label);
+        if (exercise.id) {
+          if (seen.has(exercise.id)) add('Exercise identifiers must be unique.');
+          seen.add(exercise.id);
+          exerciseIds.add(exercise.id);
+        }
+        if (exercise.name !== undefined && typeof exercise.name !== 'string') add(label + ' name must be text.');
+        if (exercise.muscleGroup !== undefined && typeof exercise.muscleGroup !== 'string') add(label + ' muscle group must be text.');
+        if (exercise.equipment !== undefined && typeof exercise.equipment !== 'string') add(label + ' equipment must be text.');
+        ['custom', 'favorite'].forEach((key) => { if (exercise[key] !== undefined && typeof exercise[key] !== 'boolean') add(label + ' ' + key + ' flag must be boolean.'); });
+        ['instructions', 'commonMistakes', 'safetyTips'].forEach((key) => {
+          if (exercise[key] !== undefined && (!Array.isArray(exercise[key]) || exercise[key].some((item) => typeof item !== 'string'))) add(label + ' ' + key + ' must be an array of text.');
+        });
+        if (exercise.demoPhoto !== undefined && exercise.demoPhoto !== '' && typeof exercise.demoPhoto !== 'string') add(label + ' image data must be text.');
+      });
+    }
+
+    if (raw.schedule !== undefined) {
+      if (!isObject(raw.schedule)) add('Weekly schedule must be an object.');
+      else Object.entries(raw.schedule).forEach(([day, plan]) => {
+        if (!/^[0-6]$/.test(day)) add('Weekly schedule contains an invalid weekday key.');
+        validatePlan(plan, 'Weekly plan for day ' + day, true, exerciseIds);
+      });
+    }
+    if (raw.workoutOverrides !== undefined) {
+      if (!isObject(raw.workoutOverrides)) add('Date-specific workout overrides must be an object.');
+      else Object.entries(raw.workoutOverrides).forEach(([date, plan]) => {
+        if (!isValidISODate(date)) add('Date-specific workout override has an invalid date: ' + date + '.');
+        validatePlan(plan, 'Date-specific plan for ' + date, true, exerciseIds);
+      });
+    }
+
+    if (raw.workouts !== undefined && !Array.isArray(raw.workouts)) add('Workout history must be an array.');
+    if (Array.isArray(raw.workouts)) {
+      const seen = new Set();
+      raw.workouts.forEach((record, index) => {
+        const label = 'Workout history record ' + (index + 1);
+        if (!isObject(record)) { add(label + ' must be an object.'); return; }
+        validateId(record.id, label);
+        if (record.id && seen.has(record.id)) add('Workout history identifiers must be unique.');
+        if (record.id) seen.add(record.id);
+        if (record.date !== undefined && !isValidISODate(record.date)) add(label + ' has an invalid date.');
+        if (record.exercises !== undefined && (!Array.isArray(record.exercises) || record.exercises.some((row) => !isObject(row)))) add(label + ' exercises must be an array of objects.');
+        ['duration', 'durationMinutes', 'calories'].forEach((key) => {
+          if (record[key] !== undefined && !finiteIn(record[key], 0, 1000000)) add(label + ' ' + key + ' must be a finite non-negative number.');
+        });
+      });
+    }
+    if (raw.weights !== undefined && !Array.isArray(raw.weights)) add('Weight history must be an array.');
+    if (Array.isArray(raw.weights)) {
+      const seen = new Set();
+      raw.weights.forEach((record, index) => {
+        const label = 'Weight record ' + (index + 1);
+        if (!isObject(record)) { add(label + ' must be an object.'); return; }
+        validateId(record.id, label);
+        if (record.id && seen.has(record.id)) add('Weight record identifiers must be unique.');
+        if (record.id) seen.add(record.id);
+        if (!isValidISODate(record.date)) add(label + ' requires a valid date.');
+        const minWeight = record.unit === 'lb' ? 44 : 20;
+        const maxWeight = record.unit === 'lb' ? 770 : 350;
+        if (!finiteIn(record.weight, minWeight, maxWeight)) add(label + ' weight is outside the supported range.');
+        if (record.unit !== undefined && !['kg', 'lb'].includes(record.unit)) add(label + ' unit must be kg or lb.');
+        if (record.heightCm !== undefined && record.heightCm !== null && record.heightCm !== '' && !finiteIn(record.heightCm, 50, 260)) add(label + ' height must be between 50 and 260 cm.');
+      });
+    }
+
+    if (raw.healthLogs !== undefined) {
+      if (!isObject(raw.healthLogs)) add('Health logs must be an object keyed by date.');
+      else Object.entries(raw.healthLogs).forEach(([date, log]) => {
+        if (!isValidISODate(date)) add('Health log has an invalid date: ' + date + '.');
+        if (!isObject(log)) { add('Health log for ' + date + ' must be an object.'); return; }
+        Object.keys(log).filter((key) => !['water', 'sleep', 'steps'].includes(key)).forEach(() => add('Health log for ' + date + ' contains an unsupported metric.'));
+        [['water', 0, 20000], ['sleep', 0, 24], ['steps', 0, 200000]].forEach(([key, min, max]) => {
+          if (log[key] !== undefined && log[key] !== null && !finiteIn(log[key], min, max)) add('Health log ' + key + ' for ' + date + ' is outside the supported range.');
+        });
+      });
+    }
+    if (raw.workoutChecklists !== undefined) {
+      if (!isObject(raw.workoutChecklists)) add('Workout checklists must be an object keyed by date.');
+      else Object.entries(raw.workoutChecklists).forEach(([date, daily]) => {
+        if (!isValidISODate(date)) add('Workout checklist has an invalid date: ' + date + '.');
+        if (!isObject(daily)) { add('Workout checklist for ' + date + ' must be an object.'); return; }
+        if (daily.completed !== undefined && (!Array.isArray(daily.completed) || daily.completed.some((id) => typeof id !== 'string' || !id.trim()))) add('Workout checklist for ' + date + ' contains invalid completed exercise identifiers.');
+        if (daily.touched !== undefined && typeof daily.touched !== 'boolean') add('Workout checklist for ' + date + ' touched flag must be boolean.');
+        if (daily.status !== undefined && !['completed', 'missed', 'in_progress'].includes(daily.status)) add('Workout checklist for ' + date + ' has an invalid status.');
+        if (daily.planSnapshot !== undefined) {
+          const ids = validatePlan(daily.planSnapshot, 'Workout snapshot for ' + date, false);
+          if (ids && Array.isArray(daily.completed) && daily.completed.some((id) => !ids.has(id))) add('Workout checklist for ' + date + ' refers to an exercise missing from its saved plan snapshot.');
+        }
+      });
+    }
+    if (raw.photos !== undefined && !Array.isArray(raw.photos)) add('Progress photos must be an array.');
+    if (Array.isArray(raw.photos)) {
+      const seen = new Set();
+      raw.photos.forEach((photo, index) => {
+        const label = 'Progress photo ' + (index + 1);
+        if (!isObject(photo)) { add(label + ' must be an object.'); return; }
+        validateId(photo.id, label);
+        if (photo.id && seen.has(photo.id)) add('Progress photo identifiers must be unique.');
+        if (photo.id) seen.add(photo.id);
+        if (!isValidISODate(photo.date)) add(label + ' requires a valid date.');
+        if (photo.note !== undefined && typeof photo.note !== 'string') add(label + ' note must be text.');
+        if (photo.dataUrl !== undefined && typeof photo.dataUrl !== 'string') add(label + ' image data must be text.');
+        if (photo.sizeBytes !== undefined && !finiteIn(photo.sizeBytes, 0, 30 * 1024 * 1024)) add(label + ' size is invalid.');
+      });
+    }
+    return Array.from(new Set(issues));
+  }
+
   function inspectStoredData(raw) {
     const issues = [];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return ['Stored data is not a JSON object.'];
+    issues.push(...validateNestedStoredData(raw));
     if (raw.profile && typeof raw.profile === 'object' && raw.profile.dateOfBirth &&
       (!isValidISODate(raw.profile.dateOfBirth) || raw.profile.dateOfBirth > getTodayISO())) {
       issues.push('Invalid or future date of birth in profile.');
@@ -2970,6 +3148,10 @@
     if (candidate.weights !== undefined && !Array.isArray(candidate.weights)) return { valid: false, error: 'Invalid weights structure in backup file.' };
     if (candidate.photos !== undefined && !Array.isArray(candidate.photos)) return { valid: false, error: 'Invalid photos structure in backup file.' };
     if (candidate.exercises !== undefined && !Array.isArray(candidate.exercises)) return { valid: false, error: 'Invalid exercises structure in backup file.' };
+    const nestedIssues = validateNestedStoredData(candidate);
+    if (nestedIssues.length) {
+      return { valid: false, error: 'Backup contains invalid data: ' + nestedIssues.slice(0, 4).join(' ') + (nestedIssues.length > 4 ? ' Review the remaining records and try again.' : '') };
+    }
     let normalized;
     try { normalized = migrateAndNormalizeData(candidate); }
     catch (err) { return { valid: false, error: 'Backup data could not be normalized safely.' }; }
