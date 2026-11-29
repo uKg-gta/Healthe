@@ -3,6 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f7f5">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("gymlog_theme");
+        if (saved !== "dark" && saved !== "light") {
+          var legacy = localStorage.getItem("gymlog_data_v1");
+          if (legacy) {
+            var parsed = JSON.parse(legacy);
+            var profileTheme = parsed && parsed.profile && parsed.profile.theme;
+            if (profileTheme === "dark" || profileTheme === "light") saved = profileTheme;
+          }
+        }
+        if (saved !== "dark" && saved !== "light") saved = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", saved);
+      } catch (error) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
   <title>GymLog — Personal Fitness &amp; Health Record</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -576,6 +576,8 @@
   function applyTheme(theme, persist = true) {
     const valid = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', valid);
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.setAttribute('content', valid === 'dark' ? '#101412' : '#f6f7f5');
     state.profile.theme = valid;
 
     const moon = document.getElementById('theme-icon-moon');
