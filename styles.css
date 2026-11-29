@@ -1358,12 +1358,12 @@ input:disabled, select:disabled {
 .schedule-edit-list { display:flex; flex-direction:column; gap:8px; }
 .schedule-edit-row { display:grid; grid-template-columns:minmax(0,1fr) 62px 62px auto; align-items:center; gap:7px; padding:9px; border:1px solid var(--border); border-radius:var(--radius-sm); }
 .schedule-edit-main { min-width:0; display:flex; flex-direction:column; gap:3px; }
-.schedule-edit-main strong { font-size: var(--fs-sm); }
+.schedule-edit-main strong { font-size: var(--fs-sm); overflow-wrap:anywhere; }
 .schedule-edit-main small { color:var(--text-muted); font-size: var(--fs-xs); }
 .schedule-edit-row label { display:flex; flex-direction:column; gap:3px; font-size: var(--fs-xs); color:var(--text-muted); }
 .schedule-edit-row input { width:100%; min-width:0; padding:6px 4px; min-height:34px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); }
 .workout-compare-filter { max-width:280px; padding:0; }
-@media(max-width:430px) { .schedule-edit-row { grid-template-columns:minmax(0,1fr) 54px 54px; } .schedule-edit-row button { grid-column:1/-1; justify-self:end; } .workout-day-heading { flex-direction:column; } }
+@media(max-width:560px) { .schedule-edit-row { grid-template-columns:minmax(0,1fr) 54px 54px; } .schedule-edit-row button { grid-column:1/-1; justify-self:end; } .workout-day-heading { flex-direction:column; } }
 
 
 /* Exercise Library phase 3 */
