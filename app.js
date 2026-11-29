@@ -679,27 +679,47 @@
     if (recoveryPending && !recoveryRawText) {
       try { recoveryRawText = window.localStorage.getItem(STORAGE_KEY); } catch (err) { recoveryRawText = null; }
     }
+    if (!recoveryPending && storageAvailable) lastPersistedState = cloneAppState(state);
     applyTheme(state.profile.theme, false);
     updateRecoveryPanel();
     if (recoveryPending) showToast('GymLog found damaged saved data. Export the original data from Profile → Local Data & Backup before saving recovered records.', true);
   }
 
+  function cloneAppState(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  let lastPersistedState = null;
   let suppressNextSuccessToast = false;
   let memoryOnlyNoticeShown = false;
 
   function saveState(candidateState = state) {
+    const mutatesLiveState = candidateState === state;
+    const storageWasAvailable = storageAvailable;
     if (recoveryPending) {
       showToast('Export the original stored data before saving recovered records.', true);
       return { ok: false, persistent: false, recoveryPending: true };
     }
     if (!storageAvailable) {
-      if (!memoryOnlyNoticeShown) {
-        showToast('Browser storage is unavailable. Changes are temporary in this session; export a backup before leaving.', true);
-        memoryOnlyNoticeShown = true;
-        suppressNextSuccessToast = true;
-        window.setTimeout(() => { suppressNextSuccessToast = false; }, 0);
+      // Re-probe storage on each later save. A browser privacy setting or
+      // temporary storage failure may have been cleared while this tab stayed open.
+      try {
+        const previousTheme = window.localStorage.getItem(THEME_KEY);
+        window.localStorage.setItem(THEME_KEY, candidateState.profile.theme);
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(candidateState));
+        storageAvailable = true;
+        memoryOnlyNoticeShown = false;
+        lastPersistedState = cloneAppState(candidateState);
+        return { ok: true, persistent: true, storageRecovered: true };
+      } catch (err) {
+        if (!memoryOnlyNoticeShown) {
+          showToast('Browser storage is unavailable. Changes are temporary in this session; export a backup before leaving.', true);
+          memoryOnlyNoticeShown = true;
+          suppressNextSuccessToast = true;
+          window.setTimeout(() => { suppressNextSuccessToast = false; }, 0);
+        }
+        return { ok: false, persistent: false, inMemoryOnly: true, error: err };
       }
-      return { ok: false, persistent: false, inMemoryOnly: true };
     }
     let previousTheme = null;
     try {
@@ -708,6 +728,7 @@
       // so a failed data write leaves the previous application state untouched.
       window.localStorage.setItem(THEME_KEY, candidateState.profile.theme);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(candidateState));
+      lastPersistedState = cloneAppState(candidateState);
       return { ok: true, persistent: true };
     } catch (err) {
       try {
@@ -724,9 +745,16 @@
           ? 'Could not save data to local storage. Changes are temporary until saving works again.'
           : 'Browser storage is unavailable. Changes are temporary in this session; export a backup before leaving.', true);
       }
+      // A failed persistent write must not leave a mutation looking saved.
+      // Keep session-only edits only when storage was already unavailable before
+      // this operation; that is the app's explicitly communicated memory-only mode.
+      if (mutatesLiveState && storageWasAvailable && lastPersistedState) {
+        state = cloneAppState(lastPersistedState);
+        applyTheme(state.profile.theme, false);
+      }
       suppressNextSuccessToast = true;
       window.setTimeout(() => { suppressNextSuccessToast = false; }, 0);
-      return { ok: false, persistent: false, quotaExceeded: Boolean(err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)), inMemoryOnly: !storageAvailable, error: err };
+      return { ok: false, persistent: false, quotaExceeded: Boolean(err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)), inMemoryOnly: !storageAvailable, rolledBack: Boolean(mutatesLiveState && storageWasAvailable && lastPersistedState), error: err };
     }
   }
 
@@ -1805,7 +1833,11 @@
         const previousOverride = state.workoutOverrides[dateISO];
         delete state.workoutOverrides[dateISO];
         const result = saveState();
-        if (!result.ok) { if (previousOverride) state.workoutOverrides[dateISO] = previousOverride; return; }
+        if (!result.ok) {
+          if (previousOverride) state.workoutOverrides[dateISO] = previousOverride;
+          renderWorkoutDay(dateISO); renderWorkoutSchedule(); renderHome();
+          return;
+        }
         renderWorkoutDay(dateISO); renderWorkoutSchedule(); renderHome();
       }});
     });
@@ -2215,6 +2247,8 @@
           state.exercises = previousExercises;
           state.schedule = previousSchedule;
           state.workoutOverrides = previousOverrides;
+          renderWorkouts();
+          renderHome();
           return;
         }
         renderWorkouts();
@@ -2741,10 +2775,8 @@
           confirmLabel: 'Delete',
           danger: true,
           onConfirm: () => {
-            const previousPhotos = state.photos;
             state.photos = state.photos.filter((x) => x.id !== p.id);
             const result = saveState();
-            if (!result.ok) state.photos = previousPhotos;
             renderPhotoJournalTab();
             if (result.ok) showToast('Photo deleted.');
           }
@@ -2859,10 +2891,7 @@
               };
               state.photos.push(entry);
               const res = saveState();
-              if (!res.ok) {
-                state.photos.pop();
-                return;
-              }
+              if (!res.ok) return;
               closeModal(true);
               renderPhotoJournalTab();
               showToast('Progress photo saved locally.');
