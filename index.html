@@ -37,13 +37,13 @@
 
         <div class="header-actions">
           <div class="quick-menu-wrap">
-            <button type="button" id="quick-actions-toggle" class="icon-btn quick-actions-toggle" aria-label="Open quick actions" aria-expanded="false" title="Quick actions"><span aria-hidden="true">+</span></button>
-            <div id="quick-actions-menu" class="quick-actions-menu hidden" aria-label="Quick actions">
-              <button type="button" data-home-quick="water"><span>＋</span> Log water</button>
-              <button type="button" data-home-quick="sleep"><span>＋</span> Log sleep</button>
-              <button type="button" data-home-quick="steps"><span>＋</span> Log steps</button>
-              <button type="button" data-home-quick="weight"><span>＋</span> Log body weight</button>
-              <button type="button" id="quick-workout-action" data-home-quick="workout" class="hidden"><span>＋</span> Today's workout</button>
+            <button type="button" id="quick-actions-toggle" class="icon-btn quick-actions-toggle" aria-label="Open quick actions" aria-haspopup="menu" aria-controls="quick-actions-menu" aria-expanded="false" title="Quick actions"><span aria-hidden="true">+</span></button>
+            <div id="quick-actions-menu" class="quick-actions-menu hidden" role="menu" aria-label="Quick actions">
+              <button type="button" data-home-quick="water" role="menuitem"><span>＋</span> Log water</button>
+              <button type="button" data-home-quick="sleep" role="menuitem"><span>＋</span> Log sleep</button>
+              <button type="button" data-home-quick="steps" role="menuitem"><span>＋</span> Log steps</button>
+              <button type="button" data-home-quick="weight" role="menuitem"><span>＋</span> Log body weight</button>
+              <button type="button" id="quick-workout-action" data-home-quick="workout" role="menuitem" class="hidden"><span>＋</span> Today's workout</button>
             </div>
           </div>
           <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="Switch colour theme" title="Switch light/dark theme">

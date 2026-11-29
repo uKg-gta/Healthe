@@ -488,7 +488,18 @@
     }, 3200);
   }
 
+  function closeQuickActionsMenu(returnFocus = false) {
+    const menu = document.getElementById('quick-actions-menu');
+    const toggle = document.getElementById('quick-actions-toggle');
+    if (!menu || !toggle) return;
+    const wasOpen = !menu.classList.contains('hidden');
+    menu.classList.add('hidden');
+    toggle.setAttribute('aria-expanded', 'false');
+    if (returnFocus && wasOpen) toggle.focus();
+  }
+
   function openModal({ title, bodyHtml, footerButtons = [], onOpen }) {
+    closeQuickActionsMenu(false);
     const backdrop = document.getElementById('modal-backdrop');
     const titleEl = document.getElementById('modal-title');
     const bodyEl = document.getElementById('modal-body');
@@ -584,6 +595,7 @@
   }
 
   function navigateTo(sectionName, subtabId = null) {
+    closeQuickActionsMenu(false);
     uiState.activeSection = sectionName;
     if (sectionName === 'progress' && !subtabId) subtabId = 'progress-overview';
 
@@ -2428,7 +2440,10 @@
       if (e.target.id === 'modal-backdrop') closeModal();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeModal();
+      if (e.key !== 'Escape') return;
+      const backdrop = document.getElementById('modal-backdrop');
+      if (backdrop && !backdrop.classList.contains('hidden')) { closeModal(); return; }
+      if (!quickMenu.classList.contains('hidden')) closeQuickActionsMenu(true);
     });
 
     // Home date controls, trend detail and global quick actions
@@ -2476,12 +2491,23 @@
       const willOpen = quickMenu.classList.contains('hidden');
       quickMenu.classList.toggle('hidden', !willOpen);
       quickToggle.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) quickMenu.querySelector('[data-home-quick]:not(.hidden)')?.focus();
+    });
+    quickMenu.addEventListener('keydown', (event) => {
+      const items = Array.from(quickMenu.querySelectorAll('[role="menuitem"]:not(.hidden):not(:disabled)'));
+      if (!items.length) return;
+      const current = items.indexOf(document.activeElement);
+      let next = null;
+      if (event.key === 'ArrowDown') next = (current + 1 + items.length) % items.length;
+      else if (event.key === 'ArrowUp') next = (current - 1 + items.length) % items.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = items.length - 1;
+      if (next !== null) { event.preventDefault(); items[next].focus(); }
     });
     document.querySelectorAll('[data-home-quick]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const action = btn.dataset.homeQuick;
-        quickMenu.classList.add('hidden');
-        quickToggle.setAttribute('aria-expanded', 'false');
+        closeQuickActionsMenu(false);
         if (action === 'workout') navigateTo('workouts', 'workouts-today');
         else if (action === 'water') openQuickHealthModal('water', getTodayISO());
         else if (action === 'sleep') openQuickHealthModal('sleep', getTodayISO());
@@ -2491,8 +2517,7 @@
     });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.quick-menu-wrap')) {
-        quickMenu.classList.add('hidden');
-        quickToggle.setAttribute('aria-expanded', 'false');
+        closeQuickActionsMenu(false);
       }
     });
 
