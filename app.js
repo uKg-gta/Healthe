@@ -895,6 +895,8 @@
         storageAvailable = true;
         memoryOnlyNoticeShown = false;
         lastPersistedState = cloneAppState(candidateState);
+        storageEstimateResolved = false;
+        refreshBrowserOriginStorageEstimate();
         return { ok: true, persistent: true, storageRecovered: true };
       } catch (err) {
         // A recovered store can still fail on the larger data write. Never leave
@@ -922,6 +924,8 @@
       window.localStorage.setItem(THEME_KEY, candidateState.profile.theme);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(candidateState));
       lastPersistedState = cloneAppState(candidateState);
+      storageEstimateResolved = false;
+      refreshBrowserOriginStorageEstimate();
       return { ok: true, persistent: true };
     } catch (err) {
       try {
